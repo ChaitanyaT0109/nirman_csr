@@ -5,7 +5,7 @@ import { EditionView } from "@/components/edition-view";
 import { IssueEditionForm } from "@/components/issue-edition-form";
 import { getSession } from "@/lib/session";
 import { formatDate } from "@/lib/format";
-import { buildEditionPayload, defaultPeriodLabel } from "@/lib/edition";
+import { buildEditionPayload, defaultPeriodLabel, signEditionPhotos } from "@/lib/edition";
 import { cn } from "@/lib/utils";
 
 interface FunderRow {
@@ -60,6 +60,7 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
       .eq("status", "rejected"),
   ]);
   if (!payload) notFound();
+  const photoUrls = await signEditionPhotos(supabase, payload);
 
   const withFigures = payload.milestones.filter((m) => m.approved_actual != null || m.approved_text != null).length;
   const nothingApproved = payload.milestones.length > 0 && withFigures === 0;
@@ -93,8 +94,9 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
             <span>
               <span className="font-medium">Left out on purpose: </span>
               {pending ? `${pending} update${pending === 1 ? "" : "s"} waiting for approval` : "no updates waiting for approval"}
-              {returned ? `, ${returned} returned update${returned === 1 ? "" : "s"}` : ""}. Photos, names and any beneficiary
-              details never go into an edition, and other donors on this project are not mentioned.
+              {returned ? `, ${returned} returned update${returned === 1 ? "" : "s"}` : ""}. Names and beneficiary details never go
+              into an edition; photos appear only with recorded consent ({payload.photos?.length ?? 0} included here). Other
+              donors on this project are not mentioned.
             </span>
           </p>
           {nothingApproved && (
@@ -115,7 +117,7 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
         </div>
 
         <p className="no-print text-sm text-muted-foreground">Preview: approved figures as of now.</p>
-        <EditionView payload={payload} revision={null} issuedAt={null} draft />
+        <EditionView payload={payload} revision={null} issuedAt={null} draft photoUrls={photoUrls} />
       </div>
       <div className="xl:sticky xl:top-4 xl:self-start">
         <IssueEditionForm projectId={project} donorId={chosen.donor_id} donorName={chosen.donors?.name ?? "this donor"} defaultPeriod={period} />

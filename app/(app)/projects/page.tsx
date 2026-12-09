@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DownloadButton } from "@/components/download-button";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -61,13 +62,16 @@ export default async function ProjectsPage() {
               : "Projects you're assigned to, with each project's donors and team."}
           </p>
         </div>
-        {ctx.isAdmin && (
-          <Button asChild>
-            <Link href="/projects/new">
-              <Plus aria-hidden /> Register project
-            </Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <DownloadButton href="/export?type=portfolio" />
+          {ctx.isAdmin && (
+            <Button asChild>
+              <Link href="/projects/new">
+                <Plus aria-hidden /> Register project
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       <Card>

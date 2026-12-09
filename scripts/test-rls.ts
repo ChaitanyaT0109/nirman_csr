@@ -121,6 +121,71 @@ async function main() {
   check("can't issue an edition to a donor that doesn't fund the project (must fail)", Boolean(wrongErr));
   if (wrongEdition?.length) await admin.from("donor_reports").delete().in("id", wrongEdition.map((r) => r.id));
 
+  // ------------------------------------------------------------------ line items, logos, sends (migration 006)
+  console.log("\nLine items, logos and sending editions (needs migration 006)");
+  const { error: probe } = await admin.rpc("send_edition", { p_report: "00000000-0000-0000-0000-000000000000", p_message: null });
+  if (probe && /schema cache|function/i.test(probe.message)) {
+    console.log("  – skipped: run supabase/migrations/006 first");
+  } else {
+    const { data: aMetric } = await admin.from("metrics").select("id").eq("project_id", priyaProject).limit(1).single();
+    // Ops can't add line items
+    const kiranProject = kiranRoles![0].project_id as string;
+    const { data: kMetric } = await admin.from("metrics").select("id").eq("project_id", kiranProject).limit(1).single();
+    const { error: opsAdd } = await ops.from("milestones").insert({ project_id: kiranProject, title: "RLS test item", metric_id: kMetric!.id, due_date: "2026-12-31", target_value: 5 }).select("id");
+    check("Ops can't add a line item (must fail)", Boolean(opsAdd));
+    // Partnerships can add and delete an empty one
+    const { data: added, error: addErr } = await priyaS
+      .from("milestones")
+      .insert({ project_id: priyaProject, title: "RLS test item", metric_id: aMetric!.id, due_date: "2026-12-31", target_value: 5 })
+      .select("id")
+      .single();
+    check("Partnerships can add a line item", !addErr && Boolean(added), addErr?.message);
+    if (added) {
+      const { data: gone } = await priyaS.from("milestones").delete().eq("id", added.id).select("id");
+      check("…and delete it while it has no updates", (gone ?? []).length === 1);
+      await admin.from("milestones").delete().eq("id", added.id);
+    }
+    // …but not one that already has reported figures
+    const { data: withUpdates } = await admin
+      .from("progress_updates")
+      .select("milestone_id, milestones!inner(project_id)")
+      .eq("milestones.project_id", priyaProject)
+      .limit(1)
+      .maybeSingle();
+    if (withUpdates) {
+      const { error: delErr } = await priyaS.from("milestones").delete().eq("id", withUpdates.milestone_id).select("id");
+      const { count: still } = await admin.from("milestones").select("id", { count: "exact", head: true }).eq("id", withUpdates.milestone_id);
+      check("can't delete a line item with reported figures (must fail)", Boolean(delErr) && still === 1, delErr?.message);
+      const { data: other } = await admin.from("metrics").insert({ project_id: priyaProject, name: "RLS other measure", unit: "x" }).select("id").single();
+      const { error: swapErr } = await priyaS.from("milestones").update({ metric_id: other!.id }).eq("id", withUpdates.milestone_id).select("id");
+      check("can't change what a reported line item measures (must fail)", Boolean(swapErr), swapErr?.message);
+      await admin.from("metrics").delete().eq("id", other!.id);
+    }
+    // Logos: staff of the donor's projects may upload; a donor account may not
+    const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex");
+    const { error: donorLogo } = await donor.storage.from("donor-logos").upload(`${northwind}/${crypto.randomUUID()}.png`, png, { contentType: "image/png" });
+    check("a donor account can't upload logos (must fail)", Boolean(donorLogo));
+    const nwOnPriya = (await admin.from("project_donors").select("project_id").eq("donor_id", northwind)).data!.some((r) =>
+      priyaRoles!.some((pr) => pr.project_id === r.project_id),
+    );
+    if (nwOnPriya) {
+      const logoPath = `${northwind}/${crypto.randomUUID()}.png`;
+      const { error: staffLogo } = await priyaS.storage.from("donor-logos").upload(logoPath, png, { contentType: "image/png" });
+      check("Partnerships can upload a logo for a donor on their project", !staffLogo, staffLogo?.message);
+      await admin.storage.from("donor-logos").remove([logoPath]);
+    }
+    // Sending editions
+    const { data: anyReport } = await admin.from("donor_reports").select("id, project_id").limit(1).maybeSingle();
+    if (anyReport) {
+      const { error: donorSend } = await donor.rpc("send_edition", { p_report: anyReport.id, p_message: null });
+      check("a donor can't send editions (must fail)", Boolean(donorSend));
+      const { error: opsSend } = await ops.rpc("send_edition", { p_report: anyReport.id, p_message: null });
+      check("Ops can't send editions (must fail)", Boolean(opsSend));
+      const { error: sendsInsert } = await priyaS.from("edition_sends").insert({ report_id: anyReport.id, accounts: 99 });
+      check("nobody can fake a send record directly (must fail)", Boolean(sendsInsert));
+    }
+  }
+
   // ------------------------------------------------------------------ donor self sign-up
   console.log("\nDonor self sign-up → verification");
   const email = `signup-test-${Date.now()}@${DOMAIN}`;

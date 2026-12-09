@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DownloadButton } from "@/components/download-button";
 import { redirect } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock, FolderKanban, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -91,6 +92,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               ? "Approved progress on the projects you fund."
               : "Every donor project and milestone in one view. Updates refresh automatically."}
           </p>
+          {!ctx.isDonorOnly && (
+            <div className="pt-1">
+              <DownloadButton href="/export?type=portfolio" label="Download Excel (projects + line items by month)" />
+            </div>
+          )}
         </div>
         {donors.length > 1 && (
           <nav className="flex flex-wrap gap-1.5" aria-label="Filter by donor">

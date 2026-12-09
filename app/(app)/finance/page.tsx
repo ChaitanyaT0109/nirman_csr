@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DownloadButton } from "@/components/download-button";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -55,7 +56,10 @@ export default async function FinancePage() {
             {ctx.isAdmin ? "Budget utilisation, collections and spending across every live project." : "Budget utilisation, collections and spending on your projects."}
           </p>
         </div>
-        {ctx.isPartnerships && <SendRemindersButton />}
+        <div className="flex flex-wrap items-center gap-2">
+          <DownloadButton href="/export?type=finance" />
+          {ctx.isPartnerships && <SendRemindersButton />}
+        </div>
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-5" aria-label="Portfolio totals">

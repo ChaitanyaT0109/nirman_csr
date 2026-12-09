@@ -10,6 +10,7 @@ import {
   CircleCheck,
   CircleX,
   ClipboardCheck,
+  FileCheck2,
   HandCoins,
   Heart,
   Loader2,
@@ -44,6 +45,9 @@ const KIND: Record<string, { label: string; Icon: typeof BellRing; cls: string }
   update_reviewed: { label: "Reviewed", Icon: CircleCheck, cls: "bg-status-on-track/10 text-status-on-track" },
   access_granted: { label: "Access", Icon: UserPlus, cls: "bg-muted text-muted-foreground" },
   project_status: { label: "Status", Icon: RefreshCw, cls: "bg-muted text-muted-foreground" },
+  donor_signup: { label: "Sign-up", Icon: UserPlus, cls: "bg-primary/10 text-primary" },
+  account_update: { label: "Account", Icon: UserPlus, cls: "bg-status-on-track/10 text-status-on-track" },
+  edition_sent: { label: "Edition", Icon: FileCheck2, cls: "bg-primary/10 text-primary" },
 };
 
 function timeAgo(iso: string) {

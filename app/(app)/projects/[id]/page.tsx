@@ -14,6 +14,8 @@ import { SourceLink, type SourceInfo } from "@/components/source-link";
 import { getSession, roleLabel } from "@/lib/session";
 import { formatDate, formatDateTime, formatINR, formatNumber } from "@/lib/format";
 import { normaliseMilestone, sortByRisk } from "@/lib/status";
+import { AddLineItemDialog, EditLineItemDialog } from "@/components/line-item-dialog";
+import type { LineItemValues, MetricOption } from "@/lib/line-items";
 
 interface UpdateRow {
   id: string;
@@ -41,6 +43,10 @@ const ORIGIN_LABEL = {
   spreadsheet_import: "Imported from spreadsheet",
 } as const;
 
+function canEditItems(isStaff: boolean, isReference: boolean) {
+  return isStaff && !isReference;
+}
+
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase, ctx } = await getSession();
@@ -67,6 +73,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     { data: donationData },
     { data: expenseData },
     { data: teamData },
+    { data: rawItems },
+    { data: metricData },
+    { data: updateCounts },
   ] = await Promise.all([
     supabase.from("milestone_status").select("*").eq("project_id", id),
     supabase
@@ -98,6 +107,18 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       .eq("project_id", id)
       .order("spent_on", { ascending: false }),
     supabase.from("project_members").select("user_id, role").eq("project_id", id).in("role", ["partnerships", "operations"]),
+    canEditItems(isStaff, project.is_reference)
+      ? supabase
+          .from("milestones")
+          .select("id, title, metric_id, start_date, due_date, target_value, scope_label, period_label")
+          .eq("project_id", id)
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    canEditItems(isStaff, project.is_reference)
+      ? supabase.from("metrics").select("id, name, unit").eq("project_id", id).order("name")
+      : Promise.resolve({ data: [] as MetricOption[] }),
+    canEditItems(isStaff, project.is_reference)
+      ? supabase.from("progress_updates").select("milestone_id, milestones!inner(project_id)").eq("milestones.project_id", id)
+      : Promise.resolve({ data: [] as { milestone_id: string }[] }),
   ]);
 
   const commitments: CommitmentRow[] = (linkData ?? [])
@@ -119,6 +140,29 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const team = teamData ?? [];
 
   const milestones = sortByRisk((msData ?? []).map(normaliseMilestone));
+  const editable = canEditItems(isStaff, project.is_reference);
+  const metrics = (metricData ?? []) as MetricOption[];
+  const updatesPerItem = new Map<string, number>();
+  for (const u of (updateCounts ?? []) as { milestone_id: string }[]) {
+    updatesPerItem.set(u.milestone_id, (updatesPerItem.get(u.milestone_id) ?? 0) + 1);
+  }
+  const itemValues = new Map<string, LineItemValues>(
+    ((rawItems ?? []) as Record<string, unknown>[]).map((r) => [
+      r.id as string,
+      {
+        id: r.id as string,
+        title: r.title as string,
+        metric_id: r.metric_id as string,
+        start_date: (r.start_date as string | null) ?? null,
+        due_date: (r.due_date as string | null) ?? null,
+        target_value: r.target_value == null ? null : Number(r.target_value),
+        scope_label: (r.scope_label as string | null) ?? null,
+        period_label: (r.period_label as string | null) ?? null,
+        updates: updatesPerItem.get(r.id as string) ?? 0,
+      },
+    ]),
+  );
+  const itemDialogProps = { projectId: id, projectStart: project.start_date, projectEnd: project.end_date, metrics };
   const updates = (updData ?? []) as unknown as UpdateRow[];
   const targetSource = new Map(
     (milestoneSources ?? []).map((m) => [m.id as string, { source: m.sources as unknown as SourceInfo | null, locator: m.target_locator as string | null }]),
@@ -198,7 +242,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
       <section className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
-          <h2 className="text-lg font-semibold">Milestones</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">
+              {project.is_reference ? "Published figures" : "MoU line items"}
+              {!project.is_reference && <span className="ml-2 text-sm font-normal text-muted-foreground">(milestones)</span>}
+            </h2>
+            {editable && milestones.length > 0 && <AddLineItemDialog {...itemDialogProps} />}
+          </div>
           {milestones.map((m) => {
             const ts = targetSource.get(m.milestone_id);
             return (
@@ -209,11 +259,17 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
                       <CardTitle className="text-base">{m.title}</CardTitle>
                       <CardDescription>
                         {m.metric_name}
+                        {m.scope_label ? ` · ${m.scope_label}` : ""}
                         {m.period_label ? ` · ${m.period_label}` : ""}
-                        {m.due_date ? ` · due ${formatDate(m.due_date)}` : ""}
+                        {m.due_date ? ` · ${m.start_date ? `${formatDate(m.start_date)} – ` : "due "}${formatDate(m.due_date)}` : ""}
                       </CardDescription>
                     </div>
-                    <StatusBadge status={m.status} />
+                    <div className="flex items-center gap-1">
+                      <StatusBadge status={m.status} />
+                      {editable && itemValues.get(m.milestone_id) && (
+                        <EditLineItemDialog {...itemDialogProps} item={itemValues.get(m.milestone_id)!} />
+                      )}
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-2 px-4">
@@ -228,14 +284,27 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
                       href={`/updates/new?project=${id}&milestone=${m.milestone_id}`}
                       className="inline-block text-sm font-medium text-primary hover:underline"
                     >
-                      + Log progress for this milestone
+                      + Log progress for this line item
                     </Link>
                   )}
                 </CardContent>
               </Card>
             );
           })}
-          {milestones.length === 0 && <p className="text-sm text-muted-foreground">No milestones yet.</p>}
+          {milestones.length === 0 &&
+            (editable ? (
+              <Card className="border-dashed py-6">
+                <CardContent className="space-y-3 px-4 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    No line items yet. Add what the MoU promises (numbers to reach and deliverables to finish), so the
+                    Operations team can log progress against them.
+                  </p>
+                  <AddLineItemDialog {...itemDialogProps} variant="default" />
+                </CardContent>
+              </Card>
+            ) : (
+              <p className="text-sm text-muted-foreground">No line items yet.</p>
+            ))}
         </div>
 
         <div className="space-y-3">

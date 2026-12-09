@@ -17,11 +17,13 @@ export function EditionView({
   revision,
   issuedAt,
   draft = false,
+  photoUrls = {},
 }: {
   payload: EditionPayload;
   revision: number | null;
   issuedAt: string | null;
   draft?: boolean;
+  photoUrls?: Record<string, string>;
 }) {
   const p = payload;
   const tiles = p.project.is_reference
@@ -39,6 +41,10 @@ export function EditionView({
         <div className="space-y-1">
           <p className="text-xs font-semibold tracking-widest text-primary uppercase">Nirmaan Organization · Donor progress edition</p>
           <h1 className="text-2xl font-semibold tracking-tight">{p.project.title}</h1>
+          {p.donor.logo_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={p.donor.logo_url} alt={`${p.donor.name} logo`} className="mb-1 h-10 w-auto max-w-[180px] object-contain" />
+          )}
           <p className="text-sm text-muted-foreground">
             Prepared for <span className="font-medium text-foreground">{p.donor.name}</span>
             {p.donor.funding_type === "foreign_fcra" ? " · Foreign contribution (FCRA)" : " · Domestic CSR"} · {p.project.program}
@@ -149,6 +155,30 @@ export function EditionView({
         </section>
       )}
 
+      {(p.photos ?? []).length > 0 && (
+        <section className="space-y-2 break-inside-avoid">
+          <h2 className="text-base font-semibold">From the field</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            {(p.photos ?? []).map((ph) => (
+              <figure key={ph.path} className="overflow-hidden rounded-lg border">
+                {photoUrls[ph.path] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photoUrls[ph.path]} alt={ph.caption} className="aspect-[4/3] w-full object-cover" loading="lazy" />
+                ) : (
+                  <div className="flex aspect-[4/3] items-center justify-center bg-muted p-2 text-center text-xs text-muted-foreground">
+                    Photo no longer available
+                  </div>
+                )}
+                <figcaption className="p-2 text-xs text-muted-foreground">
+                  {ph.caption} · {formatDate(ph.date)}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Shown only where consent was recorded when the photo was taken.</p>
+        </section>
+      )}
+
       {p.sources.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-base font-semibold">Sources: follow every figure</h2>
@@ -173,8 +203,8 @@ export function EditionView({
 
       <footer className="border-t pt-4 text-xs text-muted-foreground">
         Figures are approved by Nirmaan&apos;s Partnerships team before publication. This edition is a frozen snapshot: later
-        changes appear in a new edition, never by editing this one. It contains aggregate counts only and no personal data
-        about beneficiaries.
+        changes appear in a new edition, never by editing this one. Figures are aggregate counts; no names or personal
+        details of beneficiaries are included, and photos appear only with recorded consent.
       </footer>
     </article>
   );

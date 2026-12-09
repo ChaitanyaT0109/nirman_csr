@@ -27,7 +27,7 @@ export interface EditionPayload {
     budget_inr: number | null;
     is_reference: boolean;
   };
-  donor: { name: string; funding_type: string; is_lead?: boolean; committed_inr?: number | null };
+  donor: { name: string; funding_type: string; is_lead?: boolean; committed_inr?: number | null; logo_url?: string | null };
   /** The earlier edition (same project, donor and period) that this one replaces, if any. */
   supersedes?: { revision: number; issued_at: string } | null;
   summary: Record<MilestoneStatus, number> & { total: number };
@@ -53,6 +53,8 @@ export interface EditionPayload {
     date: string;
     source_n: number | null;
   }[];
+  /** Photos with recorded consent, from approved updates only. Paths in the private bucket. */
+  photos?: { path: string; caption: string; date: string }[];
   sources: EditionSource[];
 }
 
@@ -90,7 +92,7 @@ export async function buildEditionPayload(
     supabase.from("milestones").select("id, target_locator, sources(publisher, title, url)").eq("project_id", projectId),
     supabase
       .from("progress_updates")
-      .select("milestone_id, value_form, metric_value, reported_text, note, locator, created_at, reviewed_at, sources(publisher, title, url), milestones!inner(title, project_id, metrics(unit))")
+      .select("milestone_id, value_form, metric_value, reported_text, note, locator, created_at, reviewed_at, sources(publisher, title, url), evidence(storage_path, mime_type, has_consent), milestones!inner(title, scope_label, project_id, metrics(unit))")
       .eq("milestones.project_id", projectId)
       .eq("status", "approved")
       .order("created_at", { ascending: false })
@@ -98,6 +100,11 @@ export async function buildEditionPayload(
   ]);
   // Each co-funder gets its own edition; the donor must actually fund this project.
   if (!project || !link) return null;
+
+  // Logo is optional (and the column only exists after migration 006): never fail the edition over it.
+  const { data: logoRow, error: logoErr } = await supabase.from("donors").select("logo_path").eq("id", donorId).maybeSingle();
+  const logoPath = !logoErr ? ((logoRow as { logo_path?: string | null } | null)?.logo_path ?? null) : null;
+  const logoUrl = logoPath ? supabase.storage.from("donor-logos").getPublicUrl(logoPath).data.publicUrl : null;
 
   // Number every distinct source so each figure can point at [n]
   const sources: EditionSource[] = [];
@@ -137,9 +144,22 @@ export async function buildEditionPayload(
   type U = {
     value_form: string; metric_value: string | null; reported_text: string | null; note: string | null;
     locator: string | null; created_at: string; reviewed_at: string | null; sources: SourceRow | null;
-    milestones: { title: string; metrics: { unit: string } | null };
+    milestones: { title: string; scope_label: string | null; metrics: { unit: string } | null };
+    evidence: { storage_path: string; mime_type: string; has_consent: boolean }[] | null;
   };
-  const highlights = ((updates ?? []) as unknown as U[]).slice(0, 8).map((u) => ({
+  const approvedUpdates = (updates ?? []) as unknown as U[];
+  const photos = approvedUpdates
+    .flatMap((u) =>
+      (u.evidence ?? [])
+        .filter((e) => e.has_consent && e.mime_type.startsWith("image/"))
+        .map((e) => ({
+          path: e.storage_path,
+          caption: [u.milestones.title, u.milestones.scope_label].filter(Boolean).join(" · "),
+          date: u.reviewed_at ?? u.created_at,
+        })),
+    )
+    .slice(0, 6);
+  const highlights = approvedUpdates.slice(0, 8).map((u) => ({
     milestone_title: u.milestones.title,
     value_label:
       u.value_form === "exact"
@@ -171,7 +191,9 @@ export async function buildEditionPayload(
     },
     donor: { name: donor?.name ?? "Donor", funding_type: donor?.funding_type ?? "domestic", is_lead: link.is_lead,
       committed_inr: link.committed_inr == null ? null : Number(link.committed_inr),
+      logo_url: logoUrl,
     },
+    photos,
     supersedes: null,
     summary,
     milestones,
@@ -182,4 +204,20 @@ export async function buildEditionPayload(
 
 export function defaultPeriodLabel() {
   return new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+}
+
+/**
+ * Short-lived links for an edition's photos, made with the VIEWER's session: a donor can only
+ * open photos that have consent and belong to approved updates (storage policy, migration 006).
+ * A photo whose consent was withdrawn later simply stops loading.
+ */
+export async function signEditionPhotos(supabase: Supabase, payload: EditionPayload): Promise<Record<string, string>> {
+  const paths = (payload.photos ?? []).map((p) => p.path);
+  if (!paths.length) return {};
+  const { data } = await supabase.storage.from("evidence").createSignedUrls(paths, 3600);
+  const out: Record<string, string> = {};
+  for (const s of (data ?? []) as { path: string | null; signedUrl: string | null; error: string | null }[]) {
+    if (s.path && s.signedUrl && !s.error) out[s.path] = s.signedUrl;
+  }
+  return out;
 }

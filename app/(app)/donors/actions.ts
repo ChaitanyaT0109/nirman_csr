@@ -80,3 +80,28 @@ export async function reviewSignup(formData: FormData): Promise<ActionResult> {
   if (r.decision === "reject") return { ok: true, message: "Sign-up declined. The donor has been told why." };
   return { ok: true, message: "Approved. The donor can now see their contributions; add them to a project to share its progress.", redirectTo: data ? `/donors/${data}` : undefined };
 }
+
+/** Saves (or clears) a donor's logo after the browser uploaded it to the donor-logos bucket. */
+export async function setDonorLogo(donorId: string, path: string | null): Promise<ActionResult> {
+  if (!z.string().uuid().safeParse(donorId).success) return { ok: false, message: "Unknown donor." };
+  const pattern = new RegExp(`^${donorId}/[0-9a-f-]{36}\.(png|jpg|webp)$`);
+  if (path !== null && !pattern.test(path)) return { ok: false, message: "That upload doesn't belong to this donor." };
+
+  const { supabase, ctx } = await getSession();
+  if (!ctx.isAdmin && !ctx.isPartnerships) return { ok: false, message: "Only admins and the Partnerships team can change logos." };
+
+  const { data: before, error: readErr } = await supabase.from("donors").select("logo_path").eq("id", donorId).maybeSingle();
+  if (readErr) {
+    return /logo_path/.test(readErr.message)
+      ? { ok: false, message: "Logos need database update 006. Run supabase/migrations/006 in the SQL Editor first." }
+      : { ok: false, message: friendlyDbError(readErr) };
+  }
+  const { data, error } = await supabase.from("donors").update({ logo_path: path }).eq("id", donorId).select("id");
+  if (error) return { ok: false, message: friendlyDbError(error) };
+  if (!data?.length) return { ok: false, message: "You can't edit this donor." };
+
+  const old = (before as { logo_path: string | null } | null)?.logo_path;
+  if (old && old !== path) await supabase.storage.from("donor-logos").remove([old]);
+  revalidatePath(`/donors/${donorId}`);
+  return { ok: true, message: path ? "Logo saved. New editions will show it." : "Logo removed." };
+}
