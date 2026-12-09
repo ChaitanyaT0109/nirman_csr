@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { Heart } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProjectStatusBadge } from "@/components/status-badge";
-import { SpendSplit, StatTile, ToneBadge } from "@/components/finance-visuals";
+import { StatTile, ToneBadge } from "@/components/finance-visuals";
+import { DonorProjectMoney } from "@/components/project-finance";
 import { getSession } from "@/lib/session";
 import { formatDate, formatINR } from "@/lib/format";
-import { commitmentState, spendByCategory, toNum, total, type ExpenseRow } from "@/lib/finance";
+import { commitmentState, toNum, total, type ExpenseRow } from "@/lib/finance";
+import { projectSpending } from "@/lib/queries";
 import type { ProjectStatus } from "@/lib/validation";
 
 /** A donor's own view: what their organisation committed, paid and funded, project by project. */
@@ -18,7 +20,7 @@ export default async function ContributionsPage() {
     supabase.from("donors").select("name").eq("id", ctx.donorId).maybeSingle(),
     supabase
       .from("project_donors")
-      .select("project_id, committed_inr, commitment_ends_on, is_lead, projects(title, program, location, status, start_date, end_date)")
+      .select("project_id, committed_inr, commitment_ends_on, is_lead, projects(title, program, location, status, start_date, end_date, budget_inr)")
       .eq("donor_id", ctx.donorId),
     supabase.from("donations").select("id, project_id, amount_inr, received_on, reference").eq("donor_id", ctx.donorId).order("received_on", { ascending: false }),
     supabase.from("expenses").select("project_id, category, amount_inr").eq("donor_id", ctx.donorId),
@@ -32,7 +34,9 @@ export default async function ContributionsPage() {
   ]);
 
   const projects = (links ?? []).map((l) => {
-    const p = l.projects as unknown as { title: string; program: string; location: string | null; status: ProjectStatus; start_date: string; end_date: string } | null;
+    const p = l.projects as unknown as {
+      title: string; program: string; location: string | null; status: ProjectStatus; start_date: string; end_date: string; budget_inr: string | null;
+    } | null;
     const paid = (donations ?? []).filter((d) => d.project_id === l.project_id);
     const committed = toNum(l.committed_inr);
     const received = total(paid, (d) => d.amount_inr);
@@ -41,6 +45,7 @@ export default async function ContributionsPage() {
   const committed = total(projects, (p) => p.committed);
   const received = total(donations ?? [], (d) => d.amount_inr);
   const allSpend = (expenses ?? []) as unknown as ExpenseRow[];
+  const projectSpend = await projectSpending(supabase, projects.map((p) => p.project_id));
   const latestThanks = thanks?.[0];
 
   return (
@@ -92,11 +97,13 @@ export default async function ContributionsPage() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-3 gap-2">
-                  <StatTile label="Committed" value={p.committed ? formatINR(p.committed) : "—"} />
-                  <StatTile label="Contributed" value={formatINR(p.received)} />
-                  <StatTile label="Spent from your funds" value={formatINR(total(spend, (e) => e.amount_inr))} />
-                </div>
+                <DonorProjectMoney
+                  committed={p.committed}
+                  received={p.received}
+                  budget={p.p?.budget_inr ?? null}
+                  projectSpend={projectSpend ? (projectSpend.get(p.project_id) ?? []) : null}
+                  ownSpend={spend}
+                />
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <ToneBadge tone={p.state.tone}>{p.state.label}</ToneBadge>
                   {p.commitment_ends_on && <span>Commitment ends {formatDate(p.commitment_ends_on)}</span>}
@@ -113,12 +120,6 @@ export default async function ContributionsPage() {
                       </li>
                     ))}
                   </ul>
-                )}
-                {spend.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">What your funds paid for</p>
-                    <SpendSplit rows={spendByCategory(spend)} />
-                  </div>
                 )}
                 <Link href={`/projects/${p.project_id}`} className="inline-block text-sm font-medium text-primary hover:underline">
                   See approved progress →

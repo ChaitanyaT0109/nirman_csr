@@ -1,16 +1,10 @@
+import { redirect } from "next/navigation";
 import { ImportWizard } from "@/components/import-wizard";
-import { getSession } from "@/lib/session";
+import { getSession, landingPath } from "@/lib/session";
 
 export default async function ImportPage() {
   const { supabase, ctx } = await getSession();
-  if (!ctx.isAdmin) {
-    return (
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Import data</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Only admins can import spreadsheets.</p>
-      </div>
-    );
-  }
+  if (!ctx.isAdmin) redirect(landingPath(ctx));
 
   // Staff accounts (donor readers have a donor_id) for optional access on new projects
   const { data: people } = await supabase.from("profiles").select("id, full_name").is("donor_id", null).order("full_name");

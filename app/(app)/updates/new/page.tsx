@@ -1,7 +1,6 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { UpdateForm, type MilestoneOption } from "@/components/update-form";
-import { getSession } from "@/lib/session";
+import { getSession, landingPath } from "@/lib/session";
 import { formatNumber } from "@/lib/format";
 import { normaliseMilestone } from "@/lib/status";
 
@@ -14,17 +13,7 @@ export default async function NewUpdatePage({
   if (!project) notFound();
   const { supabase, ctx } = await getSession();
 
-  if (ctx.roles[project] !== "operations" && !ctx.isAdmin) {
-    return (
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold">Log update</h1>
-        <p className="text-sm text-muted-foreground">
-          Only the project&apos;s Operations Manager can submit progress.{" "}
-          <Link href={`/projects/${project}`} className="underline">Back to project</Link>
-        </p>
-      </div>
-    );
-  }
+  if (ctx.roles[project] !== "operations" && !ctx.isAdmin) redirect(ctx.roles[project] ? `/projects/${project}` : landingPath(ctx));
 
   const [{ data: proj }, { data: ms }, { data: prev }] = await Promise.all([
     supabase.from("projects").select("id, title, is_reference").eq("id", project).maybeSingle(),

@@ -64,17 +64,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <header className="no-print flex h-14 shrink-0 items-center gap-2 border-b px-4 md:px-6">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mx-1 h-4" />
-          <span className="text-sm font-medium">Nirmaan · CSR workspace</span>
+          <span className="truncate text-sm font-medium">Nirmaan · CSR workspace</span>
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground md:inline">
+            <span className="hidden rounded-full border bg-card px-2.5 py-1 text-[11px] whitespace-nowrap text-muted-foreground xl:inline">
               Demo: synthetic live data + published public figures
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-status-on-track/10 px-2.5 py-1 text-[11px] font-medium text-status-on-track">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-status-on-track/10 p-2 text-[11px] font-medium whitespace-nowrap text-status-on-track lg:px-2.5 lg:py-1"
+              title="Live · refreshes every 30 s"
+            >
               <span className="relative flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-status-on-track opacity-60" />
                 <span className="relative inline-flex size-2 rounded-full bg-status-on-track" />
               </span>
-              Live · refreshes every 30 s
+              <span className="sr-only lg:not-sr-only">Live · refreshes every 30 s</span>
             </span>
             <Link
               href="/notifications"

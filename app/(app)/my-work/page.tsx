@@ -1,10 +1,11 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { CornerDownLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge, UpdateStateBadge } from "@/components/status-badge";
 import { MilestoneProgress } from "@/components/milestone-progress";
-import { getSession } from "@/lib/session";
+import { getSession, landingPath } from "@/lib/session";
 import { openReturnedUpdates } from "@/lib/queries";
 import { daysUntil, formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { normaliseMilestone, STATUS_META } from "@/lib/status";
@@ -24,14 +25,7 @@ export default async function MyWorkPage() {
   const { supabase, ctx } = await getSession();
   const opsProjects = Object.entries(ctx.roles).filter(([, r]) => r === "operations").map(([id]) => id);
 
-  if (opsProjects.length === 0) {
-    return (
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">My work</h1>
-        <p className="mt-2 text-sm text-muted-foreground">You aren&apos;t an Operations Manager on any project.</p>
-      </div>
-    );
-  }
+  if (opsProjects.length === 0) redirect(landingPath(ctx));
 
   const [{ data: msData }, { data: mine }, returned] = await Promise.all([
     supabase.from("milestone_status").select("*").in("project_id", opsProjects).eq("is_reference", false),

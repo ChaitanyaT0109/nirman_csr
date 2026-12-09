@@ -180,15 +180,85 @@ export function ProjectFinance({
   );
 }
 
-/** What a donor account sees: only its own organisation's commitment and payments. */
+type SpendTotal = { category: string; amount_inr: number | string };
+
+/**
+ * A donor's money on one project. Most spending is pooled across funders, so besides what was
+ * tagged to the donor's own funds it shows the project's total spending and the donor's share
+ * (their commitment as a part of the budget). Rows on narrow screens so amounts never get cut off.
+ */
+export function DonorProjectMoney({
+  committed,
+  received,
+  budget,
+  projectSpend,
+  ownSpend,
+}: {
+  committed: number;
+  received: number;
+  budget: number | string | null;
+  /** null when project totals aren't available (database update 007 not run) */
+  projectSpend: SpendTotal[] | null;
+  ownSpend: SpendTotal[];
+}) {
+  const own = total(ownSpend, (e) => e.amount_inr);
+  const projectTotal = projectSpend ? total(projectSpend, (e) => e.amount_inr) : null;
+  const b = toNum(budget);
+  const share = b > 0 && committed > 0 ? Math.min(committed / b, 1) : null;
+  const items: { label: string; value: string; hint?: string }[] = [
+    { label: "Committed", value: committed ? formatINR(committed) : "—", hint: share ? `≈ ${Math.round(share * 100)}% of the budget` : undefined },
+    { label: "Contributed", value: formatINR(received) },
+    projectTotal !== null
+      ? {
+          label: "Project spending so far",
+          value: formatINR(projectTotal),
+          hint: share && projectTotal ? `your share ≈ ${Math.round(share * 100)}% (${formatINR(Math.round(projectTotal * share))})` : undefined,
+        }
+      : { label: "Spent from your funds", value: formatINR(own) },
+  ];
+  const split = projectSpend && projectTotal ? projectSpend : ownSpend;
+  return (
+    <div className="@container space-y-4">
+      <dl className="grid grid-cols-1 divide-y rounded-lg border bg-card @md:grid-cols-3 @md:divide-x @md:divide-y-0">
+        {items.map((i) => (
+          <div key={i.label} className="flex min-w-0 items-baseline justify-between gap-3 p-3 @md:block">
+            <dt className="text-xs text-muted-foreground">{i.label}</dt>
+            <dd className="min-w-0 text-right @md:mt-0.5 @md:text-left">
+              <span className="text-lg font-semibold tabular-nums [overflow-wrap:anywhere]">{i.value}</span>
+              {i.hint && <span className="block text-xs text-muted-foreground">{i.hint}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {split.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">{split === ownSpend ? "What your funds paid for" : "How the project's money has been spent"}</p>
+          <SpendSplit rows={spendByCategory(split)} />
+          {split !== ownSpend && (
+            <p className="text-xs text-muted-foreground">
+              {own > 0 ? `${formatINR(own)} of this was paid directly from your funds. ` : ""}
+              Spending is pooled across this project&apos;s funders; your share is estimated from your commitment against the budget.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What a donor account sees on a project page: its own commitment and payments, plus project spending. */
 export function DonorContribution({
   commitments,
   donations,
   expenses,
+  budget,
+  projectSpend,
 }: {
   commitments: CommitmentRow[];
   donations: DonationRow[];
   expenses: ExpenseRow[];
+  budget: number | string | null;
+  projectSpend: SpendTotal[] | null;
 }) {
   const mine = commitments[0];
   if (!mine) return null;
@@ -202,13 +272,8 @@ export function DonorContribution({
         <CardDescription>{mine.donor_name}&apos;s commitment to this project. Other funders&apos; figures are private to them.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
-          <StatTile label="Committed" value={committed ? formatINR(committed) : "—"} />
-          <StatTile label="Received by Nirmaan" value={formatINR(received)} />
-          <StatTile label="Spent from your funds" value={formatINR(total(expenses, (e) => e.amount_inr))} />
-        </div>
+        <DonorProjectMoney committed={committed} received={received} budget={budget} projectSpend={projectSpend} ownSpend={expenses} />
         <ToneBadge tone={state.tone}>{state.label}</ToneBadge>
-        {expenses.length > 0 && <SpendSplit rows={spendByCategory(expenses)} />}
       </CardContent>
     </Card>
   );

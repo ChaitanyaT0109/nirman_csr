@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DownloadButton } from "@/components/download-button";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Clock, FolderKanban, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, FolderKanban, TrendingUp, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusBadge } from "@/components/status-badge";
@@ -71,13 +71,32 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const firstName = ctx.fullName.split(/[\s(]/)[0];
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
 
-  const kpis = [
+  // Donors see outcomes, not Nirmaan's internal queue ("awaiting approval") or alarm wording
+  const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const next = filtered
+    .filter((r) => r.status !== "complete" && r.due_date && r.due_date >= todayIso)
+    .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""))[0];
+  const short = (t: string) => (t.length > 42 ? `${t.slice(0, 40)}…` : t);
+  const donorKpis = [
+    { label: "Projects you fund", value: projectCount, hint: "approved progress only", icon: FolderKanban, chip: "bg-primary/10 text-primary" },
+    { label: "Milestones complete", value: count("complete"), hint: `of ${filtered.length} milestones`, icon: CheckCircle2, chip: "bg-status-on-track/10 text-status-on-track" },
+    { label: "On track", value: count("on_track"), hint: "progressing as planned", icon: TrendingUp, chip: "bg-status-complete/10 text-status-complete" },
+    {
+      label: "Next milestone due",
+      value: next?.due_date ? formatDate(next.due_date).replace(/ \d{4}$/, "") : "—",
+      hint: next ? short(next.title) : "nothing due soon",
+      icon: CalendarClock,
+      chip: "bg-primary/10 text-primary",
+    },
+  ];
+  const staffKpis = [
     { label: "Live projects", value: projectCount, hint: `${donor ? 1 : donors.length} donor${donors.length === 1 || donor ? "" : "s"}`, icon: FolderKanban, chip: "bg-primary/10 text-primary" },
     { label: "Delayed", value: count("delayed"), hint: "need action now", icon: XCircle, chip: "bg-status-delayed/10 text-status-delayed" },
     { label: "At risk", value: count("at_risk"), hint: "watch closely", icon: AlertTriangle, chip: "bg-status-at-risk/10 text-status-at-risk" },
     { label: "On track / complete", value: count("on_track") + count("complete"), hint: `of ${filtered.length} milestones`, icon: CheckCircle2, chip: "bg-status-on-track/10 text-status-on-track" },
     { label: "Awaiting approval", value: pendingTotal, hint: "field updates", icon: Clock, chip: "bg-status-complete/10 text-status-complete" },
   ];
+  const kpis = ctx.isDonorOnly ? donorKpis : staffKpis;
 
   return (
     <>
@@ -119,16 +138,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         )}
       </div>
 
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" aria-label="Key figures">
+      <section className={cn("grid grid-cols-2 gap-4", ctx.isDonorOnly ? "lg:grid-cols-4" : "md:grid-cols-3 xl:grid-cols-5")} aria-label="Key figures">
         {kpis.map((k) => (
           <Card key={k.label} className="gap-0 py-5 transition-shadow hover:shadow-md">
             <CardContent className="flex items-start justify-between gap-3 px-5">
               <div>
                 <p className="text-sm text-muted-foreground">{k.label}</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{k.value}</p>
+                <p className="mt-1 text-3xl font-semibold tracking-tight whitespace-nowrap tabular-nums">{k.value}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{k.hint}</p>
               </div>
-              <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", k.chip)}>
+              <span className={cn("hidden size-10 shrink-0 items-center justify-center rounded-xl sm:flex", k.chip)}>
                 <k.icon className="size-5" aria-hidden />
               </span>
             </CardContent>
@@ -136,7 +155,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         ))}
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-3">
+      <section className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Milestones needing attention</CardTitle>

@@ -1,17 +1,11 @@
+import { redirect } from "next/navigation";
 import { PeopleManager, type PersonRow } from "@/components/people-manager";
-import { getSession } from "@/lib/session";
+import { getSession, landingPath } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export default async function PeoplePage() {
   const { supabase, ctx } = await getSession();
-  if (!ctx.isAdmin) {
-    return (
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">People</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Only an admin can add or deactivate people.</p>
-      </div>
-    );
-  }
+  if (!ctx.isAdmin) redirect(landingPath(ctx));
 
   let users: Awaited<ReturnType<ReturnType<typeof createAdminClient>["auth"]["admin"]["listUsers"]>>["data"]["users"] = [];
   let setupError: string | null = null;

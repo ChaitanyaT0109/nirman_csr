@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { projectSpending } from "@/lib/queries";
 import { notFound } from "next/navigation";
 import { FileText, Paperclip, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -137,6 +138,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     .sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.donor_name.localeCompare(b.donor_name));
   const donations = (donationData ?? []) as unknown as DonationRow[];
   const expenses = (expenseData ?? []) as unknown as ExpenseRow[];
+  const donorProjectSpend =
+    !project.is_reference && !isInternal && role === "donor_reader" ? await projectSpending(supabase, [id]) : null;
   const team = teamData ?? [];
 
   const milestones = sortByRisk((msData ?? []).map(normaliseMilestone));
@@ -340,7 +343,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         />
       )}
       {!project.is_reference && !isInternal && role === "donor_reader" && (
-        <DonorContribution commitments={commitments} donations={donations} expenses={expenses} />
+        <DonorContribution
+          commitments={commitments}
+          donations={donations}
+          expenses={expenses}
+          budget={project.budget_inr}
+          projectSpend={donorProjectSpend?.get(id) ?? (donorProjectSpend ? [] : null)}
+        />
       )}
 
       <section className="space-y-3">

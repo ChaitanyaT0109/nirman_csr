@@ -41,3 +41,24 @@ export async function namesFor(supabase: Supabase, ids: (string | null | undefin
   const { data } = await supabase.from("profiles").select("id, full_name").in("id", unique);
   return new Map((data ?? []).map((p) => [p.id as string, (p.full_name as string) ?? "Team member"]));
 }
+
+/**
+ * Each project's spending per category (totals only), for anyone who can see the project.
+ * Donors can't read pooled expenses row by row, so this is how they see what a project has spent.
+ * Returns null if the database function (migration 007) isn't there yet.
+ */
+export async function projectSpending(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  projectIds: string[],
+): Promise<Map<string, { category: string; amount_inr: number }[]> | null> {
+  const out = new Map<string, { category: string; amount_inr: number }[]>();
+  if (!projectIds.length) return out;
+  const { data, error } = await supabase.rpc("project_spending", { p_projects: projectIds });
+  if (error) return null;
+  for (const r of (data ?? []) as { project_id: string; category: string; amount_inr: number | string }[]) {
+    const list = out.get(r.project_id) ?? [];
+    list.push({ category: r.category, amount_inr: Number(r.amount_inr) });
+    out.set(r.project_id, list);
+  }
+  return out;
+}

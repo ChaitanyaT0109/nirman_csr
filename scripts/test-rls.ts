@@ -186,6 +186,26 @@ async function main() {
     }
   }
 
+  // ------------------------------------------------------------------ project spending totals (migration 007)
+  console.log("\nProject spending totals (needs migration 007)");
+  const { data: allProjects } = await admin.from("projects").select("id");
+  const ids = (allProjects ?? []).map((p) => p.id as string);
+  const { data: donorSpend, error: spendErr } = await donor.rpc("project_spending", { p_projects: ids });
+  if (spendErr && /schema cache|function/i.test(spendErr.message)) {
+    console.log("  – skipped: run supabase/migrations/007 first");
+  } else {
+    const { data: visible } = await donor.from("projects").select("id");
+    const canSee = new Set((visible ?? []).map((p) => p.id as string));
+    const got = new Set(((donorSpend ?? []) as { project_id: string }[]).map((r) => r.project_id));
+    check("donor gets spending totals for projects it funds", got.size > 0, spendErr?.message);
+    check("…and none for projects it can't see", [...got].every((id) => canSee.has(id)));
+    const { error: anonSpend } = await createClient(url, publishable, { auth: { persistSession: false } }).rpc(
+      "project_spending",
+      { p_projects: ids },
+    );
+    check("signed-out visitors get nothing (must fail)", Boolean(anonSpend));
+  }
+
   // ------------------------------------------------------------------ donor self sign-up
   console.log("\nDonor self sign-up → verification");
   const email = `signup-test-${Date.now()}@${DOMAIN}`;

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, EyeOff } from "lucide-react";
 import { EditionView } from "@/components/edition-view";
 import { IssueEditionForm } from "@/components/issue-edition-form";
-import { getSession } from "@/lib/session";
+import { getSession, landingPath } from "@/lib/session";
 import { formatDate } from "@/lib/format";
 import { buildEditionPayload, defaultPeriodLabel, signEditionPhotos } from "@/lib/edition";
 import { cn } from "@/lib/utils";
@@ -19,14 +19,7 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
   if (!project) notFound();
   const { supabase, ctx } = await getSession();
 
-  if (ctx.roles[project] !== "partnerships" && !ctx.isAdmin) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Only the Partnerships team on this project can issue editions.{" "}
-        <Link href={`/projects/${project}`} className="underline">Back to project</Link>
-      </p>
-    );
-  }
+  if (ctx.roles[project] !== "partnerships" && !ctx.isAdmin) redirect(ctx.roles[project] ? `/projects/${project}` : landingPath(ctx));
 
   const { data: fundersData } = await supabase
     .from("project_donors")
@@ -66,7 +59,7 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
   const nothingApproved = payload.milestones.length > 0 && withFigures === 0;
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
+    <div className="grid gap-6 xl:grid-cols-[1fr_22rem] [&>*]:min-w-0">
       <div className="space-y-3">
         {funders.length > 1 && (
           <nav aria-label="Which donor is this edition for" className="no-print flex flex-wrap items-center gap-2 text-sm">

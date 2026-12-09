@@ -89,9 +89,9 @@ export function MoneyFlags({ money }: { money: Pick<ProjectMoney, "overBudget" |
 
 export function StatTile({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "warn" | "bad" }) {
   return (
-    <div className="rounded-lg border bg-card p-3">
+    <div className="min-w-0 rounded-lg border bg-card p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={cn("mt-0.5 text-lg font-semibold tabular-nums", tone === "bad" && "text-status-delayed", tone === "warn" && "text-status-at-risk")}>
+      <p className={cn("mt-0.5 text-lg font-semibold tabular-nums [overflow-wrap:anywhere]", tone === "bad" && "text-status-delayed", tone === "warn" && "text-status-at-risk")}>
         {value}
       </p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

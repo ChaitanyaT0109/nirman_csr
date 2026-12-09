@@ -1,9 +1,10 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Paperclip, UserX } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/status-badge";
 import { ReviewForm } from "@/components/review-form";
-import { getSession } from "@/lib/session";
+import { getSession, landingPath } from "@/lib/session";
 import { formatDateTime, formatNumber, formatPct } from "@/lib/format";
 import { normaliseMilestone, type MilestoneRow } from "@/lib/status";
 
@@ -22,14 +23,7 @@ export default async function ApprovalsPage() {
   const { supabase, ctx } = await getSession();
   const staffProjects = Object.entries(ctx.roles).filter(([, r]) => r === "partnerships").map(([id]) => id);
 
-  if (!ctx.isAdmin && staffProjects.length === 0) {
-    return (
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Only the Partnerships team on a project can approve updates.</p>
-      </div>
-    );
-  }
+  if (!ctx.isAdmin && staffProjects.length === 0) redirect(landingPath(ctx));
 
   let query = supabase
     .from("progress_updates")

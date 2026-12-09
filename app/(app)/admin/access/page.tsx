@@ -1,17 +1,11 @@
+import { redirect } from "next/navigation";
 import { AccessManager, type AccessGrant, type AccessPerson, type AccessProject } from "@/components/access-manager";
-import { getSession, type ProjectRole } from "@/lib/session";
+import { getSession, type ProjectRole, landingPath } from "@/lib/session";
 
 export default async function AccessPage() {
   const { supabase, ctx } = await getSession();
 
-  if (!ctx.isAdmin) {
-    return (
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Project access</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Only an admin can manage who has access to which project.</p>
-      </div>
-    );
-  }
+  if (!ctx.isAdmin) redirect(landingPath(ctx));
 
   const [{ data: profiles }, { data: projects }, { data: members }] = await Promise.all([
     supabase.from("profiles").select("id, full_name, is_admin, donor_id, donors(name)").order("full_name"),
