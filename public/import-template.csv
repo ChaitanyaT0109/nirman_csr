@@ -1,0 +1,3 @@
+donor,funding_type,project,program,location,budget_inr,milestone,metric,unit,target,actual,start_date,due_date,period,scope,source_url,source_title,source_locator,notes
+Example Bank CSR,domestic,Skilling Centre - Kukatpally,Youth Employment,"Hyderabad, Telangana",2500000,Batch 1 - 100 youth trained,Youth trained,people,100,64,01/09/2026,31/01/2027,FY 2026-27,Single centre,,,,Counts from the batch register. No names or ID numbers.
+Example Bank CSR,domestic,Skilling Centre - Kukatpally,Youth Employment,"Hyderabad, Telangana",2500000,Batch 1 - 60 placements,Youth placed,people,60,12,01/11/2026,31/03/2027,FY 2026-27,Single centre,,,,

@@ -1,0 +1,98 @@
+import Link from "next/link";
+import { Bell } from "lucide-react";
+import { AppSidebar } from "@/components/app-sidebar";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Separator } from "@/components/ui/separator";
+import { getSession } from "@/lib/session";
+import { openReturnedUpdates } from "@/lib/queries";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const { ctx, supabase } = await getSession();
+
+  const staffProjects = Object.entries(ctx.roles).filter(([, r]) => r === "partnerships").map(([id]) => id);
+  const opsProjects = Object.entries(ctx.roles).filter(([, r]) => r === "operations").map(([id]) => id);
+
+  // Pending approvals on projects where I'm Partnerships (admin: all); my returned updates as Ops
+  let pendingQuery = supabase
+    .from("progress_updates")
+    .select("id, milestones!inner(project_id)", { count: "exact", head: true })
+    .eq("status", "pending");
+  if (!ctx.isAdmin) pendingQuery = pendingQuery.in("milestones.project_id", staffProjects);
+
+  const [pending, returned, unread, signups] = await Promise.all([
+    staffProjects.length || ctx.isAdmin ? pendingQuery : Promise.resolve({ count: 0 }),
+    opsProjects.length
+      ? openReturnedUpdates(supabase, ctx.userId).then((r) => ({ count: r.length }))
+      : Promise.resolve({ count: 0 }),
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", ctx.userId)
+      .is("read_at", null),
+    ctx.isAdmin || ctx.isPartnerships
+      ? supabase.from("donor_signups").select("id", { count: "exact", head: true }).eq("status", "pending")
+      : Promise.resolve({ count: 0 }),
+  ]);
+  const unreadCount = unread.count ?? 0;
+
+  const subtitle = ctx.signupStatus
+    ? "Donor · verification pending"
+    : ctx.isAdmin
+    ? "Admin"
+    : ctx.isDonorOnly
+      ? "Donor (read-only)"
+      : [ctx.isPartnerships && "Partnerships", ctx.isOps && "Operations"].filter(Boolean).join(" · ") || "No project access";
+
+  return (
+    <SidebarProvider>
+      <AppSidebar
+        user={{ name: ctx.fullName, subtitle }}
+        flags={{
+          isAdmin: ctx.isAdmin,
+          isOps: ctx.isOps,
+          isPartnerships: ctx.isPartnerships,
+          isDonorOnly: ctx.isDonorOnly,
+          isPending: Boolean(ctx.signupStatus),
+          pendingSignups: signups.count ?? 0,
+          isInternal: ctx.isAdmin || ctx.isPartnerships || ctx.isOps,
+          pendingApprovals: pending.count ?? 0,
+          returnedCount: returned.count ?? 0,
+        }}
+      />
+      <SidebarInset>
+        <header className="no-print flex h-14 shrink-0 items-center gap-2 border-b px-4 md:px-6">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mx-1 h-4" />
+          <span className="text-sm font-medium">Nirmaan · CSR workspace</span>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="hidden rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground md:inline">
+              Demo: synthetic live data + published public figures
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-status-on-track/10 px-2.5 py-1 text-[11px] font-medium text-status-on-track">
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-status-on-track opacity-60" />
+                <span className="relative inline-flex size-2 rounded-full bg-status-on-track" />
+              </span>
+              Live · refreshes every 30 s
+            </span>
+            <Link
+              href="/notifications"
+              className="relative inline-flex size-9 items-center justify-center rounded-full border bg-card transition-colors hover:bg-accent"
+              aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+            >
+              <Bell className="size-4" aria-hidden />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white tabular-nums">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
+            </Link>
+          </div>
+        </header>
+        <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-6 p-4 md:p-8">{children}</div>
+      </SidebarInset>
+      <AutoRefresh intervalMs={30_000} />
+    </SidebarProvider>
+  );
+}
