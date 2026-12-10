@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "seed": "tsx scripts/seed.ts",
     "seed:finance": "tsx scripts/seed-finance.ts",
-    "test:rls": "tsx scripts/test-rls.ts"
+    "test:rls": "tsx scripts/test-rls.ts",
+    "import:ops": "tsx scripts/import-nirmaan-ops.ts",
+    "seed:workflow": "tsx scripts/seed-workflow-demo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

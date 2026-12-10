@@ -8,6 +8,7 @@ import {
   FileText,
   FolderKanban,
   HandCoins,
+  HandHeart,
   HeartHandshake,
   Hourglass,
   LayoutDashboard,
@@ -58,7 +59,8 @@ export function AppSidebar({ user, flags }: { user: { name: string; subtitle: st
     { title: "Donors", url: "/donors", icon: HandCoins, show: flags.isInternal, badge: 0 },
     { title: "Donor sign-ups", url: "/donors/signups", icon: UserPlus, show: flags.isPartnerships, badge: flags.pendingSignups },
     { title: "Finance", url: "/finance", icon: Wallet, show: flags.isInternal, badge: 0 },
-    { title: "Donor editions", url: "/reports", icon: FileText, show: !flags.isPending, badge: 0 },
+    { title: "Reports", url: "/reports", icon: FileText, show: !flags.isPending, badge: 0 },
+    { title: "Funding", url: "/funding", icon: HandHeart, show: !flags.isPending, badge: 0 },
     { title: "Import data", url: "/admin/import", icon: Upload, show: flags.isAdmin, badge: 0 },
     { title: "People", url: "/admin/people", icon: Users, show: flags.isAdmin, badge: 0 },
     { title: "Project access", url: "/admin/access", icon: UserCog, show: flags.isAdmin, badge: 0 },
@@ -72,10 +74,7 @@ export function AppSidebar({ user, flags }: { user: { name: string; subtitle: st
           <span className="flex size-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-sm">
             <Sprout className="size-5" aria-hidden />
           </span>
-          <span className="leading-tight">
-            <span className="block text-sm font-semibold text-sidebar-accent-foreground">Nirmaan CSR Tracker</span>
-            <span className="block text-xs text-sidebar-foreground/60">Projects · milestones · donors</span>
-          </span>
+          <span className="text-base font-semibold tracking-tight text-sidebar-accent-foreground">Nirmaan CSR</span>
         </Link>
       </SidebarHeader>
       <SidebarContent>

@@ -1,0 +1,16 @@
+# One-command run:  docker compose --env-file .env.local up --build
+# Opens on http://localhost:3002 (3000 = dev server, 3001 = local demo build).
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?set it in .env.local}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?set it in .env.local}
+    image: nirmaan-csr
+    env_file: .env.local          # server secrets are read at start-up, never baked into the image
+    environment:
+      SITE_URL: ${SITE_URL:-http://localhost:3002}
+    ports:
+      - "3002:3000"
+    restart: unless-stopped

@@ -159,6 +159,17 @@ export const projectSchema = z
     end_date: dateField("end date"),
     status: z.enum(["planning", "active", "on_hold", "completed", "cancelled"], { message: "Pick a status" }),
     notes: optionalText(1000, "Notes"),
+    vertical: z
+      .enum(["", "holistic_education", "economic_empowerment", "health_wellbeing", "environment_sustainability", "rural_development", "disaster_relief", "community_development"], { message: "Pick a vertical" })
+      .transform((v) => v || null),
+    district: optionalText(80, "District"),
+    state: optionalText(80, "State"),
+    beneficiaries: z
+      .string()
+      .trim()
+      .regex(/^\d{0,9}$/, "Enter a whole number of people")
+      .transform((v) => (v ? Number(v) : null)),
+    seeking_funding: z.string().transform((v) => v === "on" || v === "true"),
   })
   .refine((p) => p.end_date >= p.start_date, { message: "The end date must be on or after the start date", path: ["end_date"] });
 export type ProjectInput = z.infer<typeof projectSchema>;
@@ -249,7 +260,7 @@ const donorRowSchema = z.object({
 });
 export type DonorRow = z.infer<typeof donorRowSchema>;
 
-export const PROJECT_KEYS = ["title", "program", "location", "budget_inr", "start_date", "end_date", "status", "notes"] as const;
+export const PROJECT_KEYS = ["title", "program", "location", "budget_inr", "start_date", "end_date", "status", "notes", "vertical", "district", "state", "beneficiaries", "seeking_funding"] as const;
 
 /**
  * Validates the whole project form: details, cost and time, and the list of donors

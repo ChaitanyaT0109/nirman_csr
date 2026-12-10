@@ -35,29 +35,64 @@ shadcn/ui + Tailwind v4 · deploy on Vercel.
 and `SITE_URL` as normal (server-only) variables. In Supabase → Authentication → URL Configuration, add the Vercel URL.
 Recommended: turn off "Allow new users to sign up" in Supabase Auth; donor sign-up goes through the app's server.
 
+## Run with Docker
+
+For hosting on any server or cloud (Nirmaan's own machine, Cloud Run, Render, AWS…), or to try it with one command.
+Needs Docker Desktop and a filled-in `.env.local` (step 3 above).
+
+```powershell
+docker compose --env-file .env.local up --build
+```
+
+Then open http://localhost:3002. The image is a self-contained Next.js server (`output: "standalone"`, about 80 MB of
+app on Node 22 Alpine) that runs as a non-root user and has a health check.
+
+- **Secrets stay out of the image.** Only the two public `NEXT_PUBLIC_…` values are build arguments (Next.js puts them
+  in the browser code anyway). `SUPABASE_SERVICE_ROLE_KEY`, `DEMO_PASSWORD` and the `AI_…` key are read from
+  `.env.local` when the container starts. `.dockerignore` keeps `.env*` and `data/private/` out of the build.
+- Without compose:
+  ```powershell
+  docker build -t nirmaan-csr --build-arg NEXT_PUBLIC_SUPABASE_URL=<url> --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key> .
+  docker run --env-file .env.local -p 3002:3000 nirmaan-csr
+  ```
+- On a real address, set `SITE_URL` and add it under Supabase → Authentication → URL Configuration.
+
 ## Demo accounts (password = your `DEMO_PASSWORD`)
 
 | Email | Sees / does |
 |---|---|
-| `pship1@demo.nirmaan.test` | Partnerships on all live projects: approvals, donor editions |
-| `ops1@demo.nirmaan.test` | Ops Manager on 2 projects: My work, Log update |
-| `pship2@demo.nirmaan.test` | Partnerships on two projects **and** Ops on another (per-project roles) |
-| `donor@demo.nirmaan.test` | Northwind Bank CSR: read-only, approved figures and editions only |
+| `pship1@demo.nirmaan.test` | Priya, Partnerships on all live projects: approvals, decisions, editions, donor emails |
+| `pship2@demo.nirmaan.test` | Rahul, Partnerships on Environment and Rural projects, Ops on one other (per-project roles) |
+| `ops1@demo.nirmaan.test` | Kiran, Ops on Education projects: My work, Log update, check line items |
+| `ops2@demo.nirmaan.test` | Meena, Ops on Livelihoods and Community projects (incl. PwD Skilling, Digital Classrooms) |
+| `ops3@demo.nirmaan.test` | Arjun, Ops on Health, Environment, Rural and Disaster projects (incl. Village Adoption) |
+| `donor@demo.nirmaan.test` | Northwind Bank CSR: read-only, agreed line items, approved figures and editions only |
 | `admin@demo.nirmaan.test` | Everything + **Import data**, **People** (add/deactivate accounts), **Project access** |
 
 New donors can also create their own account at `/auth/sign-up`; Partnerships verifies them under **Donor sign-ups**.
 
-## 3-minute demo script
+## 5-minute demo script (the real process: line items → Ops check → monthly status → report → donor email)
 
-1. **ops1 (on a phone):** My work → "Batch 2 — 120 youth trained" is **At risk** → Log progress → 40, add a note and a photo → Submit.
-2. **pship1 (laptop):** the sidebar shows an Approvals badge → the card shows "If approved: 115 of 120 (62.5% → 95.8%)" → Approve.
-   Within 30 s the dashboard refreshes on every open device.
-3. **pship1:** the project page → Issue donor edition → preview → Issue → Print / save as PDF. Every figure has a numbered source.
-4. **donor:** sees only Northwind's projects and the issued edition. No pending figures, no photos.
-5. **admin:** Import data → "Try: sample Excel tracker" → the preview flags the row with "45%" and drops the phone-number
-   column → Import → the new projects appear on the dashboard. This is the move from Excel.
-6. **Published reference:** the dashboard bottom shows real public Nirmaan figures (incl. the Lloyds × Nirmaan
-   Tolichowki centre). Click any figure to open its source page ("Follow this figure").
+The seed leaves one example of each workflow step waiting, so the story works without setup.
+
+1. **pship1 (Priya), Dashboard:** click **Delayed** → the list filters; click **Education** → chips show both filters.
+   Search "Ranga Reddy". With an AI key, **Ask** "delayed education projects in Hyderabad" sets the same filters.
+   The right panel, **Waiting for you**, lists what needs Priya today.
+2. **ops2 (Meena), PwD Skilling Programme → Line items:** three drafts were sent for a feasibility check →
+   **Check line items** → confirm two; on the third, **Suggest change** (new date + reason).
+3. **pship1, Village Adoption → Line items → Suggested changes:** Ops asked to move a date because of the monsoon →
+   **Decide** → Accept (or Decline with a note). Only agreed line items are tracked and shown to the donor.
+4. **ops2, Log update** on a phone: pick the line item, tap **At risk**, one-line note, optional photo → Submit.
+   With an AI key, **Quick update** fills this in from one sentence. **pship1 → Approvals** → Approve.
+5. **pship1, Digital Classrooms → Money:** the budget change ₹55,00,000 → ₹62,10,000 is waiting for the donor →
+   **Email donor** opens a drafted email in your own mailbox → **Record donor decision** (Approved, date, email subject).
+   The budget updates; the Log and History tabs show every step.
+6. **pship1, Reports → Status:** Apr–Mar ticks per project, like the Ops sheet. **New edition** → preview →
+   (AI: **Draft with AI** writes the donor message from approved figures; unknown numbers are flagged) → Issue →
+   **Email donor**. When the donor replies, **Log reply** saves it to the project's Log.
+7. **donor (Northwind):** read-only: status, agreed line items, money, editions, and **Funding** (projects open to co-funders,
+   no other donor's details).
+8. **Audit:** any project → **History** → who changed what, from → to, when → **Download audit trail** (Excel: History + Log).
 
 ## How it's built (for judges' questions)
 
@@ -86,7 +121,24 @@ New donors can also create their own account at `/auth/sign-up`; Partnerships ve
   projects; donors only their own contributions and editions, never another donor's details.
 - **Editions per donor:** on a co-funded project each donor gets its own frozen edition; a re-issue records which one it replaces.
 
+## AI helpers (optional, free provider)
+
+Three buttons appear once `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL` are set in `.env.local` (and in Vercel →
+Settings → Environment Variables). Any OpenAI-compatible API works; Groq's free tier is the suggested one
+(key from console.groq.com → API Keys, model id from its Models page). Without a key the buttons stay hidden.
+
+- **Draft with AI** (new edition): writes the message to the donor from approved figures on agreed line items only.
+  Any number in the draft that isn't in those figures is flagged for a person to check before issuing.
+- **Quick update** (Ops → Log update): one line such as "UPS installed in 2 of 3 labs" fills in the line item, status
+  and note. Nothing is submitted until Ops press Submit, and it still goes to Partnerships for approval.
+- **Ask** (dashboard, projects): a plain-English question becomes the normal filters (status, vertical, search words).
+  It never queries the database itself.
+
+Guard rails: only project facts are sent (no names, emails or phone numbers; text with ID or phone numbers is
+refused), replies must match a strict format, input is capped at 500 characters, and each person gets
+`AI_DAILY_LIMIT` requests a day (default 60).
+
 ## Later
 
-AI-drafted edition summary (from approved aggregates only) · Playwright journeys + CI · edition diff ·
+Playwright journeys + CI · edition diff ·
 utilisation-certificate tracking · WhatsApp intake · direct .xlsx upload.

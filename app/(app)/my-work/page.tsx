@@ -9,6 +9,7 @@ import { getSession, landingPath } from "@/lib/session";
 import { openReturnedUpdates } from "@/lib/queries";
 import { daysUntil, formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { normaliseMilestone, STATUS_META } from "@/lib/status";
+import { selectAll } from "@/lib/portfolio";
 
 interface MyUpdate {
   id: string;
@@ -27,8 +28,12 @@ export default async function MyWorkPage() {
 
   if (opsProjects.length === 0) redirect(landingPath(ctx));
 
-  const [{ data: msData }, { data: mine }, returned] = await Promise.all([
-    supabase.from("milestone_status").select("*").in("project_id", opsProjects).eq("is_reference", false),
+  const opsSet = new Set(opsProjects);
+  const [msData, { data: mine }, returned] = await Promise.all([
+    // Paged and filtered here: an Ops lead can have hundreds of projects and thousands of line items
+    selectAll<Record<string, unknown>>((f, t) =>
+      supabase.from("milestone_status").select("*").eq("is_reference", false).eq("is_tracked", true).neq("status", "complete").order("due_date").range(f, t),
+    ),
     supabase
       .from("progress_updates")
       .select("id, metric_value, note, status, review_note, created_at, milestone_id, milestones(title, project_id, projects(title), metrics(unit))")
@@ -39,20 +44,18 @@ export default async function MyWorkPage() {
   ]);
 
   const pending = (mine ?? []) as unknown as MyUpdate[];
-  const tasks = (msData ?? [])
+  const open = msData
     .map(normaliseMilestone)
-    .filter((m) => m.status !== "complete")
+    .filter((m) => opsSet.has(m.project_id) && m.status !== "complete" && m.project_status !== "completed" && m.project_status !== "cancelled")
     .sort((a, b) => {
       const r = STATUS_META[a.status].rank - STATUS_META[b.status].rank;
       return r !== 0 ? r : (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
     });
+  const tasks = open.slice(0, 40);
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">My work</h1>
-        <p className="text-sm text-muted-foreground">Returned updates first, then your milestones by urgency.</p>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">My work</h1>
 
       {returned.length > 0 && (
         <section className="space-y-2">
@@ -85,7 +88,12 @@ export default async function MyWorkPage() {
       )}
 
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">My milestones</h2>
+        <h2 className="text-lg font-semibold">
+          Most urgent line items{" "}
+          <span className="text-sm font-normal text-muted-foreground">
+            ({tasks.length} of {open.length} open)
+          </span>
+        </h2>
         <div className="grid gap-3 md:grid-cols-2">
           {tasks.map((m) => {
             const d = daysUntil(m.due_date);
@@ -107,9 +115,13 @@ export default async function MyWorkPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3 px-4">
-                  <MilestoneProgress row={m} />
+                  {m.kind === "number" && m.target_value != null ? (
+                    <MilestoneProgress row={m} />
+                  ) : (
+                    m.latest_note && <p className="line-clamp-2 text-sm text-muted-foreground">“{m.latest_note}”</p>
+                  )}
                   <Button asChild size="sm" variant="outline" className="h-11 w-full sm:h-8 sm:w-auto">
-                    <Link href={`/updates/new?project=${m.project_id}&milestone=${m.milestone_id}`}>Log progress</Link>
+                    <Link href={`/updates/new?project=${m.project_id}&milestone=${m.milestone_id}`}>Log update</Link>
                   </Button>
                 </CardContent>
               </Card>

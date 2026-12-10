@@ -6,12 +6,23 @@ import { StatusBadge } from "@/components/status-badge";
 import { ReviewForm } from "@/components/review-form";
 import { getSession, landingPath } from "@/lib/session";
 import { formatDateTime, formatNumber, formatPct } from "@/lib/format";
-import { normaliseMilestone, type MilestoneRow } from "@/lib/status";
+import { normaliseMilestone, type MilestoneRow, type MilestoneStatus } from "@/lib/status";
+
+const REPORTED: Record<NonNullable<PendingRow["reported_status"]>, MilestoneStatus> = {
+  on_track: "on_track",
+  at_risk: "at_risk",
+  delayed: "delayed",
+  completed: "complete",
+};
 
 interface PendingRow {
   id: string;
   milestone_id: string;
   metric_value: string | null;
+  value_form: "exact" | "qualified" | "status";
+  reported_status: "on_track" | "at_risk" | "delayed" | "completed" | null;
+  reported_text: string | null;
+  period_month: string;
   note: string | null;
   created_at: string;
   submitted_by: string | null;
@@ -25,14 +36,19 @@ export default async function ApprovalsPage() {
 
   if (!ctx.isAdmin && staffProjects.length === 0) redirect(landingPath(ctx));
 
-  let query = supabase
+  // Filter to my projects here: an .in() list of hundreds of project ids would overflow the URL
+  const staffSet = new Set(staffProjects);
+  const { data } = await supabase
     .from("progress_updates")
-    .select("id, milestone_id, metric_value, note, created_at, submitted_by, evidence(id, storage_path, mime_type, has_consent), milestones!inner(project_id)")
+    .select(
+      "id, milestone_id, metric_value, value_form, reported_status, reported_text, period_month, note, created_at, submitted_by, evidence(id, storage_path, mime_type, has_consent), milestones!inner(project_id)",
+    )
     .eq("status", "pending")
-    .order("created_at", { ascending: true });
-  if (!ctx.isAdmin) query = query.in("milestones.project_id", staffProjects);
-  const { data } = await query;
-  const rows = (data ?? []) as unknown as PendingRow[];
+    .order("created_at", { ascending: true })
+    .limit(1000);
+  const rows = ((data ?? []) as unknown as PendingRow[]).filter(
+    (r) => ctx.isAdmin || staffSet.has((r as unknown as { milestones: { project_id: string } }).milestones.project_id),
+  );
 
   const milestoneIds = Array.from(new Set(rows.map((r) => r.milestone_id)));
   const submitterIds = Array.from(new Set(rows.map((r) => r.submitted_by).filter(Boolean))) as string[];
@@ -59,39 +75,38 @@ export default async function ApprovalsPage() {
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
-        <p className="text-sm text-muted-foreground">
-          Field updates waiting for you. Only approved figures count toward milestones and donor editions.
-        </p>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
 
       <div className="grid gap-3 xl:grid-cols-2">
         {rows.map((u) => {
           const m = milestone.get(u.milestone_id);
+          const hasFigure = u.value_form === "exact" && u.metric_value != null;
           const value = Number(u.metric_value ?? 0);
-          const after = m?.target_value ? ((m.approved_actual ?? 0) + value) / m.target_value : null;
+          const after = hasFigure && m?.target_value ? ((m.approved_actual ?? 0) + value) / m.target_value : null;
+          const month = new Date(`${u.period_month}T00:00:00+05:30`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
           return (
             <Card key={u.id} className="gap-3 py-4">
               <CardHeader className="px-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <CardTitle className="text-base">
-                      +{formatNumber(value)} {m?.metric_unit} · {m?.title}
+                      {hasFigure && `+${formatNumber(value)} ${m?.metric_unit ?? ""} · `}
+                      {m?.title}
                     </CardTitle>
                     <CardDescription>
                       <Link href={`/projects/${u.milestones.project_id}`} className="hover:underline">
                         {m?.project_title}
                       </Link>{" "}
-                      · {m?.donor_name}
+                      · {month}
                     </CardDescription>
                   </div>
-                  {m && <StatusBadge status={m.status} />}
+                  {u.reported_status ? <StatusBadge status={REPORTED[u.reported_status]} /> : m && <StatusBadge status={m.status} />}
                 </div>
               </CardHeader>
               <CardContent className="space-y-3 px-4">
                 {u.note && <p className="text-sm">{u.note}</p>}
-                {m?.target_value != null && (
+                {u.reported_text && <p className="text-sm font-medium">{u.reported_text}</p>}
+                {hasFigure && m?.target_value != null && (
                   <p className="rounded-md bg-muted p-2 text-sm">
                     If approved: {formatNumber((m.approved_actual ?? 0) + value)} of {formatNumber(m.target_value)}{" "}
                     {m.metric_unit} <span className="text-muted-foreground">({formatPct(m.progress ?? 0)} → {formatPct(after)})</span>

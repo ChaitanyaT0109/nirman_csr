@@ -5,11 +5,15 @@ import { projectMoney, toNum } from "@/lib/finance";
 import { normaliseMilestone, type MilestoneRow } from "@/lib/status";
 import { EXPENSE_CATEGORIES, FUNDING_TYPES, PROJECT_STATUS } from "@/lib/validation";
 import { buildXlsx, type Cell, type Sheet } from "@/lib/xlsx";
+import { selectAll, selectByIds } from "@/lib/portfolio";
+import { ENTITY, fieldsOf, VERB, type HistoryRow } from "@/lib/history";
+import { LOG_ENTRY_LABEL } from "@/lib/workflow";
 
 /**
  * "Download as Excel". Runs with the signed-in person's own session, so row-level security
  * decides what lands in the file: Partnerships get their projects, admins everything.
  *   /export?type=portfolio | finance | donors   (&donor=<id> for one donor)
+ *   /export?type=project&project=<id>          (audit trail: history + communication log; Partnerships/admin)
  */
 export const dynamic = "force-dynamic";
 
@@ -21,6 +25,7 @@ const STATUS_LABEL: Record<string, string> = {
   no_data: "No data yet",
   reference: "Published reference",
 };
+const REPORTED_LABEL: Record<string, string> = { on_track: "On track", at_risk: "At risk", delayed: "Delayed", completed: "Completed" };
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 /** Nirmaan's trackers run April–March: the 12 month columns of the current financial year. */
@@ -34,30 +39,50 @@ function fyMonths(): { key: string; label: string }[] {
   });
 }
 
+/** First day of the current financial year (1 April), YYYY-MM-DD. */
+const fyStartDate = () => `${fyMonths()[0].key}-01`;
+
 type Supabase = Awaited<ReturnType<typeof getSession>>["supabase"];
 
 async function portfolioSheets(supabase: Supabase): Promise<Sheet[]> {
-  const [{ data: projects }, { data: links }, { data: donations }, { data: expenses }, { data: ms }, { data: approved }, { data: members }] =
-    await Promise.all([
-      supabase.from("projects").select("id, title, program, location, status, start_date, end_date, budget_inr").eq("is_reference", false).order("title"),
-      supabase.from("project_donors").select("project_id, committed_inr, is_lead, donors(name)"),
-      supabase.from("donations").select("project_id, amount_inr"),
-      supabase.from("expenses").select("project_id, amount_inr"),
-      supabase.from("milestone_status").select("*").eq("is_reference", false),
+  // The API returns at most 1,000 rows per request, so every list is read in pages.
+  const [projects, links, donations, expenses, members] = await Promise.all([
+    selectAll((a, b) =>
+      supabase.from("projects").select("id, title, program, location, status, start_date, end_date, budget_inr").eq("is_reference", false).order("title").order("id").range(a, b),
+    ),
+    selectAll((a, b) => supabase.from("project_donors").select("project_id, committed_inr, is_lead, donors(name)").order("project_id").order("donor_id").range(a, b)),
+    selectAll((a, b) => supabase.from("donations").select("project_id, amount_inr").order("id").range(a, b)),
+    selectAll((a, b) => supabase.from("expenses").select("project_id, amount_inr").order("id").range(a, b)),
+    selectAll((a, b) => supabase.from("project_members").select("project_id, user_id, role").in("role", ["partnerships", "operations"]).order("project_id").order("user_id").range(a, b)),
+  ]);
+
+  // Line items and this year's approved updates, read in batches of ids so each query uses an
+  // index (one big scan of these under row-level security hits the statement timeout).
+  const ms = await selectByIds(
+    projects.map((p) => p.id as string),
+    (ids, from, to) => supabase.from("milestone_status").select("*").in("project_id", ids).order("milestone_id").range(from, to),
+    40,
+  );
+  const approved = await selectByIds(
+    (ms as { milestone_id: string }[]).map((m) => m.milestone_id),
+    (ids, from, to) =>
       supabase
         .from("progress_updates")
-        .select("milestone_id, metric_value, created_at, milestones!inner(project_id)")
+        .select("id, milestone_id, value_form, metric_value, reported_status, reported_text, note, period_month, created_at")
         .eq("status", "approved")
-        .eq("value_form", "exact"),
-      supabase.from("project_members").select("project_id, user_id, role").in("role", ["partnerships", "operations"]),
-    ]);
+        .in("milestone_id", ids)
+        .gte("period_month", fyStartDate())
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+  );
 
-  const P = projects ?? [];
-  const L = (links ?? []) as unknown as { project_id: string; committed_inr: string; is_lead: boolean; donors: { name: string } | null }[];
-  const M = ((ms ?? []) as Record<string, unknown>[]).map(normaliseMilestone);
-  const names = await namesFor(supabase, (members ?? []).map((m) => m.user_id as string));
+  const P = projects;
+  const L = links as unknown as { project_id: string; committed_inr: string; is_lead: boolean; donors: { name: string } | null }[];
+  const M = (ms as Record<string, unknown>[]).map(normaliseMilestone);
+  const names = await namesFor(supabase, members.map((m) => m.user_id as string));
   const team = (pid: string, role: string) =>
-    (members ?? []).filter((m) => m.project_id === pid && m.role === role).map((m) => names.get(m.user_id as string) ?? "").filter(Boolean).join(", ");
+    members.filter((m) => m.project_id === pid && m.role === role).map((m) => names.get(m.user_id as string) ?? "").filter(Boolean).join(", ");
   const donorsOf = (pid: string) =>
     L.filter((l) => l.project_id === pid)
       .sort((a, b) => Number(b.is_lead) - Number(a.is_lead))
@@ -69,8 +94,8 @@ async function portfolioSheets(supabase: Supabase): Promise<Sheet[]> {
     const money = projectMoney(
       p.budget_inr,
       L.filter((l) => l.project_id === p.id),
-      (donations ?? []).filter((d) => d.project_id === p.id),
-      (expenses ?? []).filter((e) => e.project_id === p.id),
+      donations.filter((d) => d.project_id === p.id),
+      expenses.filter((e) => e.project_id === p.id),
     );
     const mine = M.filter((m) => m.project_id === p.id);
     const count = (s: MilestoneRow["status"]) => mine.filter((m) => m.status === s).length;
@@ -82,18 +107,27 @@ async function portfolioSheets(supabase: Supabase): Promise<Sheet[]> {
     ];
   });
 
-  // Monthly approved progress per line item, like the "Detailed Projects" tabs (Apr → Mar)
+  // Monthly approved progress per line item, like the "Detailed Projects" tabs (Apr → Mar):
+  // a figure for number items (summed), otherwise the latest reported status and note that month.
   const months = fyMonths();
   const perMonth = new Map<string, number>();
-  for (const u of (approved ?? []) as { milestone_id: string; metric_value: string | null; created_at: string }[]) {
-    const k = `${u.milestone_id}|${u.created_at.slice(0, 7)}`;
-    perMonth.set(k, (perMonth.get(k) ?? 0) + toNum(u.metric_value));
+  const notes = new Map<string, string>();
+  for (const u of approved as unknown as {
+    milestone_id: string; value_form: string; metric_value: string | null; reported_status: string | null; reported_text: string | null; note: string | null;
+    period_month: string | null; created_at: string;
+  }[]) {
+    const k = `${u.milestone_id}|${(u.period_month ?? u.created_at).slice(0, 7)}`;
+    if (u.value_form === "exact" && u.metric_value != null) perMonth.set(k, (perMonth.get(k) ?? 0) + toNum(u.metric_value));
+    else if (u.reported_status || u.note || u.reported_text) {
+      const word = u.reported_status ? (REPORTED_LABEL[u.reported_status] ?? u.reported_status) : "";
+      notes.set(k, [word, u.note ?? u.reported_text].filter(Boolean).join(": ").slice(0, 160));
+    }
   }
   const itemRows: Cell[][] = M.sort((a, b) => a.project_title.localeCompare(b.project_title) || (a.due_date ?? "").localeCompare(b.due_date ?? "")).map((m) => [
     donorsOf(m.project_id) || m.donor_name, m.project_title, projectOf.get(m.project_id)?.location ?? null, m.title, m.scope_label,
     m.metric_name, m.metric_unit, m.start_date, m.due_date, m.target_value ?? m.target_text, m.approved_actual ?? m.approved_text,
     m.progress, STATUS_LABEL[m.status] ?? m.status, m.pending_updates || null,
-    ...months.map((mo) => perMonth.get(`${m.milestone_id}|${mo.key}`) ?? null),
+    ...months.map((mo) => perMonth.get(`${m.milestone_id}|${mo.key}`) ?? notes.get(`${m.milestone_id}|${mo.key}`) ?? null),
   ]);
 
   return [
@@ -112,17 +146,76 @@ async function portfolioSheets(supabase: Supabase): Promise<Sheet[]> {
     },
     {
       name: "Line items",
-      note: `MoU line items with approved progress only; monthly columns = approved figures by month reported (FY ${months[0].label} to ${months[11].label})`,
+      note: `MoU line items with approved progress only; monthly columns = approved figure, or status and note, for the month (FY ${months[0].label} to ${months[11].label})`,
       columns: [
         { header: "Donor(s)", width: 30 }, { header: "Project", width: 36 }, { header: "Location", width: 22 }, { header: "Line item as per MoU", width: 40 },
         { header: "Where", width: 20 }, { header: "Measure", width: 20 }, { header: "Unit", width: 10 }, { header: "Start", type: "date", width: 13 },
         { header: "End", type: "date", width: 13 }, { header: "Target", type: "number", width: 11 }, { header: "Achieved (approved)", type: "number", width: 14 },
         { header: "Progress", type: "percent", width: 10 }, { header: "RAG status", width: 18 }, { header: "Awaiting approval", type: "number", width: 12 },
-        ...months.map((mo) => ({ header: mo.label, type: "number" as const, width: 9 })),
+        ...months.map((mo) => ({ header: mo.label, type: "number" as const, width: 14 })),
       ],
       rows: itemRows,
     },
   ];
+}
+
+/** One project's audit trail: every recorded change (History) and every communication (Log). */
+async function projectSheets(supabase: Supabase, projectId: string): Promise<{ sheets: Sheet[]; title: string } | null> {
+  const [{ data: project }, { data: history, error }, log] = await Promise.all([
+    supabase.from("projects").select("title").eq("id", projectId).maybeSingle(),
+    supabase.rpc("project_history", { p_project: projectId, p_limit: 1000 }),
+    selectAll((a, b) =>
+      supabase
+        .from("project_log")
+        .select("occurred_on, created_at, source, kind, summary, body, created_by, attachment_path")
+        .eq("project_id", projectId)
+        .order("occurred_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .range(a, b),
+    ),
+  ]);
+  if (!project || error) return null;
+  const H = (history ?? []) as HistoryRow[];
+  const names = await namesFor(supabase, log.map((l) => l.created_by as string).filter(Boolean));
+  const stamp = `${project.title} · downloaded ${today()}`;
+  return {
+    title: project.title as string,
+    sheets: [
+      {
+        name: "History",
+        note: `${stamp} · every change recorded by the database audit log, newest first (last 1,000)`,
+        columns: [
+          { header: "When (IST)", width: 18 }, { header: "Who", width: 22 }, { header: "Action", width: 22 }, { header: "Item", width: 40 },
+          { header: "What changed", width: 90 },
+        ],
+        rows: H.map((r) => [
+          new Date(r.changed_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }),
+          r.actor,
+          `${VERB[r.action]} ${ENTITY[r.entity] ?? r.entity}`,
+          r.entity_label || null,
+          fieldsOf(r, 30)
+            .map((f) => (f.from !== undefined ? `${f.label}: ${f.from} → ${f.to}` : `${f.label}: ${f.to}`))
+            .join("; ") || null,
+        ]),
+      },
+      {
+        name: "Log",
+        note: `${stamp} · emails, calls, meetings and system events for this project, newest first`,
+        columns: [
+          { header: "Date", type: "date", width: 13 }, { header: "Type", width: 22 }, { header: "Summary", width: 50 }, { header: "Details", width: 70 },
+          { header: "Recorded by", width: 22 }, { header: "Attachment", width: 12 },
+        ],
+        rows: log.map((l) => [
+          l.occurred_on as string,
+          LOG_ENTRY_LABEL[l.kind as keyof typeof LOG_ENTRY_LABEL] ?? (l.source === "system" ? "System" : String(l.kind).replace(/_/g, " ")),
+          l.summary as string,
+          (l.body as string | null) ?? null,
+          l.source === "system" ? "System" : (names.get(l.created_by as string) ?? null),
+          l.attachment_path ? "Yes" : null,
+        ]),
+      },
+    ],
+  };
 }
 
 async function financeSheets(supabase: Supabase, donorId: string | null): Promise<Sheet[]> {
@@ -229,6 +322,13 @@ export async function GET(request: NextRequest) {
   } else if (type === "finance") {
     sheets = await financeSheets(supabase, donorId);
     name = donorId ? "nirmaan-donor-finance" : "nirmaan-finance";
+  } else if (type === "project") {
+    const projectParam = request.nextUrl.searchParams.get("project") ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(projectParam)) return NextResponse.json({ error: "Unknown project." }, { status: 400 });
+    const result = await projectSheets(supabase, projectParam);
+    if (!result) return NextResponse.json({ error: "Only the Partnerships team on this project can download its audit trail." }, { status: 403 });
+    sheets = result.sheets;
+    name = `nirmaan-audit-${result.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}`;
   } else if (type === "donors") {
     sheets = donorId ? await financeSheets(supabase, donorId) : await donorSheets(supabase);
     name = donorId ? "nirmaan-donor" : "nirmaan-donors";

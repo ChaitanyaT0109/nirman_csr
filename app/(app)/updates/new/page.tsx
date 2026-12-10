@@ -1,8 +1,9 @@
 import { notFound, redirect } from "next/navigation";
-import { UpdateForm, type MilestoneOption } from "@/components/update-form";
+import { UpdateForm, type MilestoneOption, type ReportedStatus } from "@/components/update-form";
 import { getSession, landingPath } from "@/lib/session";
 import { formatNumber } from "@/lib/format";
 import { normaliseMilestone } from "@/lib/status";
+import { aiEnabled } from "@/lib/ai";
 
 export default async function NewUpdatePage({
   searchParams,
@@ -19,20 +20,27 @@ export default async function NewUpdatePage({
     supabase.from("projects").select("id, title, is_reference").eq("id", project).maybeSingle(),
     supabase.from("milestone_status").select("*").eq("project_id", project),
     revise
-      ? supabase.from("progress_updates").select("metric_value, note, review_note").eq("id", revise).maybeSingle()
+      ? supabase.from("progress_updates").select("metric_value, note, review_note, reported_status").eq("id", revise).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
   if (!proj || proj.is_reference) notFound();
 
-  const options: MilestoneOption[] = (ms ?? []).map(normaliseMilestone).map((m) => ({
-    id: m.milestone_id,
-    title: m.title,
-    unit: m.metric_unit,
-    summary:
-      m.target_value != null
-        ? `${formatNumber(m.approved_actual ?? 0)} of ${formatNumber(m.target_value)} ${m.metric_unit} approved so far`
-        : "",
-  }));
+  // Only agreed line items take updates (drafts are still waiting for the Ops feasibility check)
+  const options: MilestoneOption[] = (ms ?? [])
+    .map(normaliseMilestone)
+    .filter((m) => m.is_tracked)
+    .map((m) => ({
+      id: m.milestone_id,
+      title: m.title,
+      unit: m.metric_unit,
+      kind: m.kind,
+      summary:
+        m.kind === "number" && m.target_value != null
+          ? `${formatNumber(m.approved_actual ?? 0)} of ${formatNumber(m.target_value)} ${m.metric_unit} approved so far`
+          : m.latest_note
+            ? `Last note: ${m.latest_note}`
+            : "",
+    }));
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-4">
@@ -51,6 +59,8 @@ export default async function NewUpdatePage({
         defaultMilestoneId={milestone}
         defaultValue={prev?.metric_value != null ? String(prev.metric_value) : ""}
         defaultNote={prev?.note ?? ""}
+        defaultStatus={(prev?.reported_status as ReportedStatus | null) ?? ""}
+        ai={aiEnabled() && !revise}
       />
     </div>
   );

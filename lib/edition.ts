@@ -76,6 +76,9 @@ export async function buildEditionPayload(
   intro: string | null,
   issuedByName: string,
 ): Promise<EditionPayload | null> {
+  // Only agreed line items go to donors (staff sessions can also see drafts)
+  const { data: agreed } = await supabase.from("milestones").select("id").eq("project_id", projectId).not("agreed_at", "is", null);
+  const agreedIds = (agreed ?? []).map((m) => m.id as string);
   const [{ data: project }, { data: link }, { data: ms }, { data: msSources }, { data: updates }] = await Promise.all([
     supabase
       .from("projects")
@@ -88,12 +91,13 @@ export async function buildEditionPayload(
       .eq("project_id", projectId)
       .eq("donor_id", donorId)
       .maybeSingle(),
-    supabase.from("milestone_status").select("*").eq("project_id", projectId),
-    supabase.from("milestones").select("id, target_locator, sources(publisher, title, url)").eq("project_id", projectId),
+    // Only agreed line items go to donors (staff sessions can also see drafts)
+    supabase.from("milestone_status").select("*").eq("project_id", projectId).eq("is_tracked", true),
+    supabase.from("milestones").select("id, target_locator, sources(publisher, title, url)").eq("project_id", projectId).not("agreed_at", "is", null),
     supabase
       .from("progress_updates")
-      .select("milestone_id, value_form, metric_value, reported_text, note, locator, created_at, reviewed_at, sources(publisher, title, url), evidence(storage_path, mime_type, has_consent), milestones!inner(title, scope_label, project_id, metrics(unit))")
-      .eq("milestones.project_id", projectId)
+      .select("milestone_id, value_form, metric_value, reported_text, reported_status, note, locator, created_at, reviewed_at, sources(publisher, title, url), evidence(storage_path, mime_type, has_consent), milestones!inner(title, scope_label, project_id, agreed_at, metrics(unit))")
+      .in("milestone_id", agreedIds)
       .eq("status", "approved")
       .order("created_at", { ascending: false })
       .limit(50),
@@ -170,7 +174,7 @@ export async function buildEditionPayload(
     source_n: sourceN(u.sources, u.locator),
   }));
 
-  const summary = { total: rows.length, on_track: 0, at_risk: 0, delayed: 0, complete: 0, reference: 0, no_data: 0 };
+  const summary = { total: rows.length, on_track: 0, at_risk: 0, delayed: 0, complete: 0, draft: 0, reference: 0, no_data: 0 };
   for (const r of rows) summary[r.status] += 1;
 
   const donor = link.donors as unknown as { name: string; funding_type: string } | null;

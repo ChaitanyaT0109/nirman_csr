@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/session";
 import { buildEditionPayload } from "@/lib/edition";
+import { periodFromLabel } from "@/lib/workflow";
 
 export interface IssueState {
   ok: boolean;
@@ -53,12 +54,15 @@ export async function issueEdition(_prev: IssueState | null, formData: FormData)
     .maybeSingle();
   payload.supersedes = last ? { revision: last.revision, issued_at: last.issued_at } : null;
 
+  const covers = periodFromLabel(period);
   const { data, error } = await supabase
     .from("donor_reports")
     .insert({
       project_id: projectId,
       donor_id: donorId,
       period_label: period,
+      period_kind: covers.kind,
+      period_start: covers.start,
       revision: (last?.revision ?? 0) + 1,
       issued_by: ctx.userId,
       frozen_payload: payload,

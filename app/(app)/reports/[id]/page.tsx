@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EditionView } from "@/components/edition-view";
 import { PrintButton } from "@/components/print-button";
 import { SendEditionDialog } from "@/components/send-edition-dialog";
+import { LogEntryDialog } from "@/components/workflow-dialogs";
 import { getSession } from "@/lib/session";
 import { namesFor } from "@/lib/queries";
 import { formatDateTime } from "@/lib/format";
@@ -34,10 +35,35 @@ export default async function EditionPage({ params }: { params: Promise<{ id: st
 
   const { data } = await supabase
     .from("donor_reports")
-    .select("id, project_id, donor_id, period_label, revision, issued_at, frozen_payload")
+    .select("id, project_id, donor_id, period_label, revision, issued_at, frozen_payload, origin, projects(title), donors(name)")
     .eq("id", id)
     .maybeSingle();
   if (!data) notFound();
+
+  // Marked as sent in the Ops tracker: there is no edition to show, only the record that it went out
+  if (data.origin !== "app") {
+    const proj = data.projects as unknown as { title: string } | null;
+    const donor = data.donors as unknown as { name: string } | null;
+    return (
+      <div className="mx-auto w-full max-w-xl space-y-4">
+        <Button asChild variant="ghost" size="sm">
+          <Link href={`/projects/${data.project_id}`}>
+            <ArrowLeft aria-hidden /> Back to project
+          </Link>
+        </Button>
+        <div className="space-y-2 rounded-xl border border-dashed bg-card p-6">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ops tracker record</p>
+          <h1 className="text-xl font-semibold">
+            {data.period_label.replace(/\s*report$/i, "")} report{donor ? ` for ${donor.name}` : ""}
+          </h1>
+          <p className="text-sm">{proj?.title}</p>
+          <p className="text-sm text-muted-foreground">
+            Marked as sent in the Ops tracker (recorded {formatDateTime(data.issued_at)}). The report file itself isn&apos;t stored in Nirmaan CSR.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const payload = data.frozen_payload as EditionPayload;
   const isStaff = ctx.isAdmin || ctx.roles[data.project_id] === "partnerships";
@@ -86,6 +112,16 @@ export default async function EditionPage({ params }: { params: Promise<{ id: st
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">Frozen edition: read-only</span>
           <PrintButton />
+          {isStaff && (
+            <LogEntryDialog
+              projectId={data.project_id}
+              reports={[{ id, label: `${data.period_label} · ${edition}` }]}
+              defaultKind="email_in"
+              label="Log reply"
+              variant="outline"
+              defaults={{ reportId: id, summary: `${payload.donor.name} replied about the ${data.period_label} report` }}
+            />
+          )}
           {isStaff && (
             <SendEditionDialog
               reportId={id}

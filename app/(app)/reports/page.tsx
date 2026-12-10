@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { FileText } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FilePlus2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ReportsNav } from "@/components/reports-nav";
 import { getSession } from "@/lib/session";
 import { formatDate } from "@/lib/format";
 
@@ -17,96 +19,100 @@ interface EditionRow {
 
 export default async function ReportsPage() {
   const { supabase, ctx } = await getSession();
+  const internal = ctx.isAdmin || ctx.isPartnerships || ctx.isOps;
+  const issuableIds = Object.entries(ctx.roles)
+    .filter(([, r]) => r === "partnerships")
+    .map(([id]) => id);
 
   const [{ data: editions }, { data: projects }] = await Promise.all([
+    // Editions issued here. Reports marked as sent in the Ops tracker show on the Status grid instead.
     supabase
       .from("donor_reports")
       .select("id, period_label, revision, issued_at, project_id, projects(title), donors(name)")
+      .eq("origin", "app")
       .order("issued_at", { ascending: false })
       .limit(100),
-    supabase.from("projects").select("id, title, is_reference, donors!projects_donor_id_fkey(name)").order("title"),
+    ctx.isAdmin || issuableIds.length
+      ? supabase.from("projects").select("id, title, status, is_reference").order("title").limit(1000)
+      : Promise.resolve({ data: [] as { id: string; title: string; status: string; is_reference: boolean }[] }),
   ]);
   const rows = (editions ?? []) as unknown as EditionRow[];
-  const issuable = (projects ?? []).filter((p) => ctx.isAdmin || ctx.roles[p.id as string] === "partnerships");
+  const issuable = (projects ?? []).filter(
+    (p) => (ctx.isAdmin || ctx.roles[p.id] === "partnerships") && p.status !== "cancelled" && p.status !== "completed",
+  );
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Donor editions</h1>
-        <p className="text-sm text-muted-foreground">
-          Donor-ready updates built from approved figures in one click, then frozen so every edition stays exactly as sent.
-        </p>
-      </div>
+      <ReportsNav active="editions" showStatus={internal} />
 
-      <section className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Issued editions</CardTitle>
-          </CardHeader>
-          <CardContent className="px-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-6">Project</TableHead>
-                  <TableHead>Donor</TableHead>
-                  <TableHead>Period</TableHead>
-                  <TableHead className="pr-6">Issued</TableHead>
+      {issuable.length > 0 && (
+        <form action="/reports/new" className="flex flex-col gap-2 rounded-xl border bg-card p-3 sm:flex-row sm:items-center">
+          <label htmlFor="new-edition-project" className="shrink-0 text-sm font-medium">
+            New edition for
+          </label>
+          <select
+            id="new-edition-project"
+            name="project"
+            required
+            defaultValue=""
+            className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm"
+          >
+            <option value="" disabled>
+              Pick a project
+            </option>
+            {issuable.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+                {p.is_reference ? " (published reference)" : ""}
+              </option>
+            ))}
+          </select>
+          <Button type="submit" size="sm">
+            <FilePlus2 aria-hidden /> Preview
+          </Button>
+        </form>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Issued editions</CardTitle>
+        </CardHeader>
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-6">Project</TableHead>
+                <TableHead>Donor</TableHead>
+                <TableHead>Period</TableHead>
+                <TableHead className="pr-6">Issued</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((e) => (
+                <TableRow key={e.id}>
+                  <TableCell className="pl-6 whitespace-normal">
+                    <Link href={`/reports/${e.id}`} className="font-medium hover:underline">
+                      {e.projects?.title}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{e.donors?.name}</TableCell>
+                  <TableCell>
+                    {e.period_label} · Ed. {String(e.revision).padStart(2, "0")}
+                  </TableCell>
+                  <TableCell className="pr-6">{formatDate(e.issued_at)}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((e) => (
-                  <TableRow key={e.id}>
-                    <TableCell className="pl-6 whitespace-normal">
-                      <Link href={`/reports/${e.id}`} className="font-medium hover:underline">
-                        {e.projects?.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{e.donors?.name}</TableCell>
-                    <TableCell>
-                      {e.period_label} · Ed. {String(e.revision).padStart(2, "0")}
-                    </TableCell>
-                    <TableCell className="pr-6">{formatDate(e.issued_at)}</TableCell>
-                  </TableRow>
-                ))}
-                {rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
-                      No editions issued yet.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-
-        {issuable.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Prepare a new edition</CardTitle>
-              <CardDescription>Preview first; nothing is sent or frozen until you issue it.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-1.5">
-              {issuable.map((p) => (
-                <Link
-                  key={p.id as string}
-                  href={`/reports/new?project=${p.id}`}
-                  className="flex items-start gap-2 rounded-md border p-2 text-sm hover:bg-accent"
-                >
-                  <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span>
-                    {p.title as string}
-                    <span className="block text-xs text-muted-foreground">
-                      {(p.donors as unknown as { name: string } | null)?.name}
-                      {p.is_reference ? " · published reference" : ""}
-                    </span>
-                  </span>
-                </Link>
               ))}
-            </CardContent>
-          </Card>
-        )}
-      </section>
+              {rows.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                    No editions issued yet.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </>
   );
 }

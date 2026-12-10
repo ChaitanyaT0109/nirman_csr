@@ -1,127 +1,79 @@
 import Link from "next/link";
-import { projectSpending } from "@/lib/queries";
 import { notFound } from "next/navigation";
-import { FileText, Paperclip, Pencil, Plus } from "lucide-react";
+import { ChevronLeft, FileText, Mail, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ProjectStatusBadge, ReferenceBadge, StatusBadge, UpdateStateBadge } from "@/components/status-badge";
-import { DonorContribution, ProjectFinance } from "@/components/project-finance";
+import { ProjectStatusBadge, ReferenceBadge, StatusBadge } from "@/components/status-badge";
+import { DonorContribution, ProjectFinance, type BudgetChange } from "@/components/project-finance";
 import { AlertStakeholdersDialog } from "@/components/finance-forms";
-import { namesFor } from "@/lib/queries";
+import { BudgetChangeDialog, DecideChangeDialog, LogEntryDialog, SetStatusDialog, WithdrawChangeButton } from "@/components/workflow-dialogs";
+import { ProjectTabNav, type ProjectTab } from "@/components/project/tab-nav";
+import { OverviewTab } from "@/components/project/overview-tab";
+import { ItemsTab } from "@/components/project/items-tab";
+import { LogTab } from "@/components/project/log-tab";
+import { HistoryTab } from "@/components/project/history-tab";
+import { DownloadButton } from "@/components/download-button";
+import { PROJECT_FIELDS, placeOf, type ProjectInfo } from "@/components/project/types";
+import { namesFor, projectSpending } from "@/lib/queries";
+import { formatINR } from "@/lib/format";
+import { mailtoLink } from "@/lib/file-type";
+import { budgetEmail } from "@/lib/workflow";
 import type { CommitmentRow, DonationRow, ExpenseRow } from "@/lib/finance";
+import { total } from "@/lib/finance";
 import type { ProjectStatus } from "@/lib/validation";
-import { MilestoneProgress } from "@/components/milestone-progress";
-import { SourceLink, type SourceInfo } from "@/components/source-link";
-import { getSession, roleLabel } from "@/lib/session";
-import { formatDate, formatDateTime, formatINR, formatNumber } from "@/lib/format";
-import { normaliseMilestone, sortByRisk } from "@/lib/status";
-import { AddLineItemDialog, EditLineItemDialog } from "@/components/line-item-dialog";
-import type { LineItemValues, MetricOption } from "@/lib/line-items";
+import { getSession } from "@/lib/session";
+import { normaliseMilestone, projectHealth } from "@/lib/status";
 
-interface UpdateRow {
-  id: string;
-  milestone_id: string;
-  origin: "live_entry" | "public_import" | "spreadsheet_import";
-  value_form: "exact" | "qualified";
-  metric_value: string | null;
-  reported_text: string | null;
-  note: string | null;
-  locator: string | null;
-  status: "pending" | "approved" | "rejected";
-  review_note: string | null;
-  created_at: string;
-  submitted_by: string | null;
-  reviewed_by: string | null;
-  reviewed_at: string | null;
-  sources: SourceInfo | null;
-  evidence: { id: string; storage_path: string; mime_type: string }[];
-  milestones: { title: string; project_id: string; target_locator: string | null; metrics: { unit: string } | null };
-}
+type Search = Promise<{ tab?: string; view?: string; fy?: string; show?: string }>;
 
-const ORIGIN_LABEL = {
-  live_entry: "Submitted in app",
-  public_import: "Published reference",
-  spreadsheet_import: "Imported from spreadsheet",
-} as const;
-
-function canEditItems(isStaff: boolean, isReference: boolean) {
-  return isStaff && !isReference;
-}
-
-export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   const { supabase, ctx } = await getSession();
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, title, program, location, budget_inr, start_date, end_date, status, is_reference, notes, donors!projects_donor_id_fkey(name, funding_type)")
-    .eq("id", id)
-    .maybeSingle();
-  if (!project) notFound();
+  const { data: projectData } = await supabase.from("projects").select(PROJECT_FIELDS).eq("id", id).maybeSingle();
+  if (!projectData) notFound();
+  const project = projectData as unknown as ProjectInfo;
 
   const role = ctx.roles[id];
   const isOps = role === "operations" || ctx.isAdmin;
   const isStaff = role === "partnerships" || ctx.isAdmin;
   const isInternal = isStaff || role === "operations";
-  const donor = project.donors as unknown as { name: string; funding_type: string } | null;
+  const isDonor = !isInternal && role === "donor_reader";
+  const canSeeMoney = !project.is_reference && (isInternal || isDonor);
+  const editable = isStaff && !project.is_reference;
 
-  const [
-    { data: msData },
-    { data: updData },
-    { data: editions },
-    { data: milestoneSources },
-    { data: linkData },
-    { data: donationData },
-    { data: expenseData },
-    { data: teamData },
-    { data: rawItems },
-    { data: metricData },
-    { data: updateCounts },
-  ] = await Promise.all([
+  const tabs: ProjectTab[] = ["overview", "items"];
+  if (canSeeMoney) tabs.push("money");
+  if (isInternal && !project.is_reference) tabs.push("log");
+  if (isStaff && !project.is_reference) tabs.push("history");
+  const asked = sp.tab === "line-items" ? "items" : sp.tab ?? ""; // older notification links
+  const tab: ProjectTab = (tabs as string[]).includes(asked) ? (asked as ProjectTab) : "overview";
+
+  const [{ data: msData }, { data: linkData }, { data: teamData }, { data: donationData }, { data: expenseData }] = await Promise.all([
     supabase.from("milestone_status").select("*").eq("project_id", id),
-    supabase
-      .from("progress_updates")
-      .select(
-        "id, milestone_id, origin, value_form, metric_value, reported_text, note, locator, status, review_note, created_at, submitted_by, reviewed_by, reviewed_at, sources(publisher, title, url), evidence(id, storage_path, mime_type), milestones!inner(title, project_id, target_locator, metrics(unit))",
-      )
-      .eq("milestones.project_id", id)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    supabase
-      .from("donor_reports")
-      .select("id, period_label, revision, issued_at")
-      .eq("project_id", id)
-      .order("issued_at", { ascending: false }),
-    supabase.from("milestones").select("id, target_locator, sources(publisher, title, url)").eq("project_id", id),
     supabase
       .from("project_donors")
       .select("project_id, donor_id, committed_inr, commitment_ends_on, is_lead, donors(name, funding_type)")
       .eq("project_id", id),
-    supabase
-      .from("donations")
-      .select("id, project_id, donor_id, amount_inr, received_on, reference, note, recorded_by")
-      .eq("project_id", id)
-      .order("received_on", { ascending: false }),
-    supabase
-      .from("expenses")
-      .select("id, project_id, category, amount_inr, spent_on, description, donor_id, recorded_by")
-      .eq("project_id", id)
-      .order("spent_on", { ascending: false }),
-    supabase.from("project_members").select("user_id, role").eq("project_id", id).in("role", ["partnerships", "operations"]),
-    canEditItems(isStaff, project.is_reference)
+    isInternal
+      ? supabase.from("project_members").select("user_id, role").eq("project_id", id).in("role", ["partnerships", "operations"])
+      : Promise.resolve({ data: [] as { user_id: string; role: string }[] }),
+    canSeeMoney && (tab === "money" || tab === "overview")
       ? supabase
-          .from("milestones")
-          .select("id, title, metric_id, start_date, due_date, target_value, scope_label, period_label")
+          .from("donations")
+          .select("id, project_id, donor_id, amount_inr, received_on, reference, note, recorded_by")
           .eq("project_id", id)
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    canEditItems(isStaff, project.is_reference)
-      ? supabase.from("metrics").select("id, name, unit").eq("project_id", id).order("name")
-      : Promise.resolve({ data: [] as MetricOption[] }),
-    canEditItems(isStaff, project.is_reference)
-      ? supabase.from("progress_updates").select("milestone_id, milestones!inner(project_id)").eq("milestones.project_id", id)
-      : Promise.resolve({ data: [] as { milestone_id: string }[] }),
+          .order("received_on", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    canSeeMoney && (tab === "money" || tab === "overview")
+      ? supabase
+          .from("expenses")
+          .select("id, project_id, category, amount_inr, spent_on, description, donor_id, recorded_by")
+          .eq("project_id", id)
+          .order("spent_on", { ascending: false })
+      : Promise.resolve({ data: [] }),
   ]);
 
+  const milestones = (msData ?? []).map(normaliseMilestone);
   const commitments: CommitmentRow[] = (linkData ?? [])
     .map((l) => {
       const d = l.donors as unknown as { name: string; funding_type: string } | null;
@@ -138,282 +90,223 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     .sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.donor_name.localeCompare(b.donor_name));
   const donations = (donationData ?? []) as unknown as DonationRow[];
   const expenses = (expenseData ?? []) as unknown as ExpenseRow[];
-  const donorProjectSpend =
-    !project.is_reference && !isInternal && role === "donor_reader" ? await projectSpending(supabase, [id]) : null;
-  const team = teamData ?? [];
+  const team = (teamData ?? []) as { user_id: string; role: string }[];
+  const donorNames = commitments.map((c) => c.donor_name);
+  const place = placeOf(project);
+  const live = project.status !== "completed" && project.status !== "cancelled";
 
-  const milestones = sortByRisk((msData ?? []).map(normaliseMilestone));
-  const editable = canEditItems(isStaff, project.is_reference);
-  const metrics = (metricData ?? []) as MetricOption[];
-  const updatesPerItem = new Map<string, number>();
-  for (const u of (updateCounts ?? []) as { milestone_id: string }[]) {
-    updatesPerItem.set(u.milestone_id, (updatesPerItem.get(u.milestone_id) ?? 0) + 1);
-  }
-  const itemValues = new Map<string, LineItemValues>(
-    ((rawItems ?? []) as Record<string, unknown>[]).map((r) => [
-      r.id as string,
-      {
-        id: r.id as string,
-        title: r.title as string,
-        metric_id: r.metric_id as string,
-        start_date: (r.start_date as string | null) ?? null,
-        due_date: (r.due_date as string | null) ?? null,
-        target_value: r.target_value == null ? null : Number(r.target_value),
-        scope_label: (r.scope_label as string | null) ?? null,
-        period_label: (r.period_label as string | null) ?? null,
-        updates: updatesPerItem.get(r.id as string) ?? 0,
-      },
-    ]),
-  );
-  const itemDialogProps = { projectId: id, projectStart: project.start_date, projectEnd: project.end_date, metrics };
-  const updates = (updData ?? []) as unknown as UpdateRow[];
-  const targetSource = new Map(
-    (milestoneSources ?? []).map((m) => [m.id as string, { source: m.sources as unknown as SourceInfo | null, locator: m.target_locator as string | null }]),
-  );
+  // Donors see total project spending through a summary function (other funders' entries stay private)
+  const donorSpend = isDonor && canSeeMoney ? await projectSpending(supabase, [id]) : null;
+  const spent = !canSeeMoney
+    ? null
+    : isDonor
+      ? donorSpend
+        ? total(donorSpend.get(id) ?? [], (r) => r.amount_inr)
+        : null
+      : total(expenses, (e) => e.amount_inr);
 
-  // Names of people who submitted (internal users can read profiles)
-  const submitterIds = updates.flatMap((u) => [u.submitted_by, u.reviewed_by]).filter(Boolean) as string[];
-  const nameOf = await namesFor(supabase, [
-    ...submitterIds,
-    ...team.map((m) => m.user_id),
-    ...donations.map((d) => d.recorded_by),
-    ...expenses.map((e) => e.recorded_by),
-  ]);
-  const teamNames = (r: string) => team.filter((m) => m.role === r).map((m) => nameOf.get(m.user_id) ?? "Team member");
-
-  // Short-lived signed links for evidence files (private bucket)
-  const paths = updates.flatMap((u) => u.evidence.map((e) => e.storage_path));
-  const signed = new Map<string, string>();
-  if (paths.length) {
-    const { data: urls } = await supabase.storage.from("evidence").createSignedUrls(paths, 600);
-    for (const u of urls ?? []) if (u.path && u.signedUrl) signed.set(u.path, u.signedUrl);
-  }
-
-  return (
-    <>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">{project.title}</h1>
-            {project.is_reference ? <ReferenceBadge /> : <ProjectStatusBadge status={project.status as ProjectStatus} />}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {commitments.length > 1
-              ? `${commitments.map((c) => c.donor_name).join(", ")}`
-              : `${commitments[0]?.donor_name ?? donor?.name ?? ""}${(commitments[0]?.funding_type ?? donor?.funding_type) === "foreign_fcra" ? " (foreign funds, FCRA)" : ""}`}{" "}
-            · {project.program}
-            {project.location ? ` · ${project.location}` : ""}
-          </p>
-          {!project.is_reference && (
-            <p className="text-sm text-muted-foreground">
-              Budget {formatINR(project.budget_inr)} · {formatDate(project.start_date)} – {formatDate(project.end_date)}
-            </p>
-          )}
-          {project.notes && <p className="max-w-3xl text-sm text-muted-foreground">{project.notes}</p>}
-          <p className="text-xs text-muted-foreground">Your role on this project: {roleLabel(role, ctx.isAdmin)}</p>
-          {isInternal && !project.is_reference && (
-            <p className="text-xs text-muted-foreground">
-              Partnerships: {teamNames("partnerships").join(", ") || "not assigned"} · Operations: {teamNames("operations").join(", ") || "not assigned"}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {isStaff && !project.is_reference && (
-            <Button asChild variant="outline">
-              <Link href={`/projects/${id}/edit`}>
-                <Pencil aria-hidden /> Edit project
-              </Link>
-            </Button>
-          )}
-          {isStaff && !project.is_reference && <AlertStakeholdersDialog projectId={id} />}
-          {isOps && !project.is_reference && (
-            <Button asChild>
-              <Link href={`/updates/new?project=${id}`}>
-                <Plus aria-hidden /> Log update
-              </Link>
-            </Button>
-          )}
-          {isStaff && (
-            <Button asChild variant="outline">
-              <Link href={`/reports/new?project=${id}`}>
-                <FileText aria-hidden /> Issue donor edition
-              </Link>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <section className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-3 lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">
-              {project.is_reference ? "Published figures" : "MoU line items"}
-              {!project.is_reference && <span className="ml-2 text-sm font-normal text-muted-foreground">(milestones)</span>}
-            </h2>
-            {editable && milestones.length > 0 && <AddLineItemDialog {...itemDialogProps} />}
-          </div>
-          {milestones.map((m) => {
-            const ts = targetSource.get(m.milestone_id);
-            return (
-              <Card key={m.milestone_id} className="gap-3 py-4">
-                <CardHeader className="px-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <CardTitle className="text-base">{m.title}</CardTitle>
-                      <CardDescription>
-                        {m.metric_name}
-                        {m.scope_label ? ` · ${m.scope_label}` : ""}
-                        {m.period_label ? ` · ${m.period_label}` : ""}
-                        {m.due_date ? ` · ${m.start_date ? `${formatDate(m.start_date)} – ` : "due "}${formatDate(m.due_date)}` : ""}
-                      </CardDescription>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <StatusBadge status={m.status} />
-                      {editable && itemValues.get(m.milestone_id) && (
-                        <EditLineItemDialog {...itemDialogProps} item={itemValues.get(m.milestone_id)!} />
-                      )}
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-2 px-4">
-                  <MilestoneProgress row={m} />
-                  {ts?.source && (
-                    <div className="text-xs text-muted-foreground">
-                      Target source: <SourceLink source={ts.source} locator={ts.locator} />
-                    </div>
-                  )}
-                  {isOps && !m.is_reference && (
-                    <Link
-                      href={`/updates/new?project=${id}&milestone=${m.milestone_id}`}
-                      className="inline-block text-sm font-medium text-primary hover:underline"
-                    >
-                      + Log progress for this line item
-                    </Link>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-          {milestones.length === 0 &&
-            (editable ? (
-              <Card className="border-dashed py-6">
-                <CardContent className="space-y-3 px-4 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    No line items yet. Add what the MoU promises (numbers to reach and deliverables to finish), so the
-                    Operations team can log progress against them.
-                  </p>
-                  <AddLineItemDialog {...itemDialogProps} variant="default" />
-                </CardContent>
-              </Card>
-            ) : (
-              <p className="text-sm text-muted-foreground">No line items yet.</p>
-            ))}
-        </div>
-
-        <div className="space-y-3">
-          <h2 className="text-lg font-semibold">Donor editions</h2>
-          <Card className="py-4">
-            <CardContent className="space-y-2 px-4">
-              {(editions ?? []).map((e) => (
-                <Link key={e.id} href={`/reports/${e.id}`} className="flex items-center justify-between rounded-md border p-2 text-sm hover:bg-accent">
-                  <span>
-                    {e.period_label} · Edition {String(e.revision).padStart(2, "0")}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{formatDate(e.issued_at)}</span>
-                </Link>
-              ))}
-              {(editions ?? []).length === 0 && (
-                <p className="text-sm text-muted-foreground">No editions issued yet.</p>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </section>
-
-      {!project.is_reference && isInternal && (
+  let body: React.ReactNode = null;
+  if (tab === "overview") {
+    const names = await namesFor(supabase, [...team.map((m) => m.user_id), project.rag_set_by]);
+    const teamNames = (r: string) => team.filter((m) => m.role === r).map((m) => names.get(m.user_id) ?? "Team member");
+    body = (
+      <OverviewTab
+        supabase={supabase}
+        project={project}
+        milestones={milestones}
+        donorNames={donorNames}
+        team={isInternal ? { partnerships: teamNames("partnerships"), operations: teamNames("operations") } : null}
+        names={names}
+        spent={spent}
+        canSeeMoney={canSeeMoney}
+        statusAction={editable && live ? <SetStatusDialog projectId={id} rag={project.rag} reason={project.rag_reason} /> : undefined}
+      />
+    );
+  } else if (tab === "items") {
+    body = (
+      <ItemsTab
+        supabase={supabase}
+        project={project}
+        milestones={isInternal ? milestones : milestones.filter((m) => m.is_tracked || m.status === "reference")}
+        view={sp.view === "months" ? "months" : "list"}
+        fyParam={sp.fy}
+        isOps={isOps && live}
+        editable={editable}
+        userId={ctx.userId}
+      />
+    );
+  } else if (tab === "money") {
+    if (isInternal) {
+      const { data: changeData } = await supabase
+        .from("change_requests")
+        .select("id, old_budget_inr, new_budget_inr, reason, status, raised_by, raised_at, decided_by, decided_at, decision_note, decided_via, donor_decided_on, donor_reference")
+        .eq("project_id", id)
+        .eq("kind", "budget")
+        .order("raised_at", { ascending: false });
+      const changes = (changeData ?? []) as BudgetChange[];
+      const open = changes.find((c) => c.status === "pending");
+      const lead = commitments[0]; // lead donor first
+      const { data: leadDonor } =
+        isStaff && lead
+          ? await supabase.from("donors").select("name, contact_email, contact_person").eq("id", lead.donor_id).maybeSingle()
+          : { data: null };
+      const names = await namesFor(supabase, [
+        ...donations.map((d) => d.recorded_by),
+        ...expenses.map((e) => e.recorded_by),
+        ...changes.flatMap((c) => [c.raised_by, c.decided_by]),
+      ]);
+      body = (
         <ProjectFinance
           projectId={id}
           budget={project.budget_inr}
           commitments={commitments}
           donations={donations}
           expenses={expenses}
-          names={nameOf}
+          changes={changes}
+          names={names}
           canRecordDonation={isStaff}
           canRecordExpense={isInternal}
+          actions={
+            isStaff && project.budget_inr != null && live ? (
+              open ? (
+                <>
+                  <span className="self-center rounded-full bg-status-at-risk/10 px-2.5 py-1 text-xs font-medium text-status-at-risk">
+                    Budget {formatINR(open.old_budget_inr)} → {formatINR(open.new_budget_inr)} waiting for the donor
+                  </span>
+                  <Button asChild variant="outline" size="sm">
+                    <a
+                      href={mailtoLink({
+                        to: leadDonor?.contact_email,
+                        ...budgetEmail({
+                          projectTitle: project.title,
+                          from: open.old_budget_inr,
+                          to: open.new_budget_inr,
+                          reason: open.reason,
+                          donorName: leadDonor?.name ?? null,
+                          person: leadDonor?.contact_person ?? null,
+                          sender: ctx.fullName,
+                        }),
+                      })}
+                    >
+                      <Mail aria-hidden /> Email donor
+                    </a>
+                  </Button>
+                  <WithdrawChangeButton projectId={id} id={open.id} />
+                  <DecideChangeDialog
+                    projectId={id}
+                    request={{
+                      id: open.id,
+                      kind: "budget",
+                      title: project.title,
+                      lines: [`Budget ${formatINR(open.old_budget_inr)} → ${formatINR(open.new_budget_inr)}`],
+                      reason: open.reason,
+                    }}
+                  />
+                </>
+              ) : (
+                <BudgetChangeDialog
+                  projectId={id}
+                  budget={Number(project.budget_inr)}
+                  committed={commitments.reduce((n, c) => n + Number(c.committed_inr ?? 0), 0)}
+                />
+              )
+            ) : undefined
+          }
         />
-      )}
-      {!project.is_reference && !isInternal && role === "donor_reader" && (
+      );
+    } else {
+      body = (
         <DonorContribution
           commitments={commitments}
           donations={donations}
           expenses={expenses}
           budget={project.budget_inr}
-          projectSpend={donorProjectSpend?.get(id) ?? (donorProjectSpend ? [] : null)}
+          projectSpend={donorSpend?.get(id) ?? (donorSpend ? [] : null)}
         />
-      )}
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Updates and figures</h2>
-        <div className="space-y-2">
-          {updates.map((u) => (
-            <Card key={u.id} className="gap-2 py-3">
-              <CardContent className="space-y-1.5 px-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm">
-                    <span className="font-semibold tabular-nums">
-                      {u.value_form === "exact"
-                        ? `${formatNumber(u.metric_value)} ${u.milestones.metrics?.unit ?? ""}`
-                        : `“${u.reported_text}”`}
-                    </span>{" "}
-                    <span className="text-muted-foreground">· {u.milestones.title}</span>
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">{ORIGIN_LABEL[u.origin]}</span>
-                    {u.origin === "live_entry" && <UpdateStateBadge status={u.status} />}
-                  </div>
-                </div>
-                {u.note && <p className="text-sm text-muted-foreground">{u.note}</p>}
-                {u.status === "rejected" && u.review_note && (
-                  <p className="rounded-md border border-status-delayed/30 bg-status-delayed/5 p-2 text-sm">
-                    Returned: {u.review_note}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  {u.origin === "live_entry" && (
-                    <ol className="flex flex-wrap items-center gap-1" aria-label="Who did what">
-                      <li>
-                        Submitted by {nameOf.get(u.submitted_by ?? "") ?? "Team member"} · {formatDateTime(u.created_at)}
-                      </li>
-                      <li aria-hidden>→</li>
-                      <li className={u.status === "pending" ? "text-status-at-risk" : undefined}>
-                        {u.status === "pending"
-                          ? "Waiting for Partnerships review"
-                          : `${u.status === "approved" ? "Approved" : "Returned"} by ${nameOf.get(u.reviewed_by ?? "") ?? "Partnerships"} · ${formatDateTime(u.reviewed_at)}`}
-                      </li>
-                    </ol>
-                  )}
-                  <SourceLink source={u.sources} locator={u.locator} />
-                  {u.evidence.map((e) =>
-                    signed.get(e.storage_path) ? (
-                      <a
-                        key={e.id}
-                        href={signed.get(e.storage_path)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 hover:bg-accent"
-                      >
-                        <Paperclip className="size-3" aria-hidden />
-                        {e.mime_type === "application/pdf" ? "PDF evidence" : "Photo evidence"}
-                      </a>
-                    ) : null,
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-          {updates.length === 0 && <p className="text-sm text-muted-foreground">No updates yet.</p>}
+      );
+    }
+  } else if (tab === "log") {
+    const { data: reportList } = await supabase
+      .from("donor_reports")
+      .select("id, period_label, revision")
+      .eq("project_id", id)
+      .order("issued_at", { ascending: false })
+      .limit(24);
+    body = (
+      <LogTab
+        supabase={supabase}
+        projectId={id}
+        show={sp.show === "messages" ? "messages" : "all"}
+        actions={
+          <LogEntryDialog
+            projectId={id}
+            reports={(reportList ?? []).map((r) => ({ id: r.id, label: r.revision > 1 ? `${r.period_label} (rev ${r.revision})` : r.period_label }))}
+          />
+        }
+      />
+    );
+  } else if (tab === "history") {
+    body = (
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          <DownloadButton href={`/export?type=project&project=${id}`} label="Download audit trail" />
         </div>
-      </section>
+        <HistoryTab supabase={supabase} projectId={id} />
+      </div>
+    );
+  }
+
+
+  return (
+    <>
+      <header className="space-y-3">
+        <Link
+          href={ctx.isDonorOnly ? "/dashboard" : "/projects"}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="size-4" aria-hidden /> {ctx.isDonorOnly ? "Your projects" : "Projects"}
+        </Link>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight">{project.title}</h1>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              {project.is_reference ? <ReferenceBadge /> : <StatusBadge status={projectHealth(project)} />}
+              {(project.status === "planning" || project.status === "on_hold") && <ProjectStatusBadge status={project.status as ProjectStatus} />}
+              <span>{[donorNames.join(", "), place].filter(Boolean).join(" · ")}</span>
+            </div>
+          </div>
+          {!project.is_reference && (
+            <div className="flex flex-wrap gap-2">
+              {isStaff && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/projects/${id}/edit`}>
+                    <Pencil aria-hidden /> Edit
+                  </Link>
+                </Button>
+              )}
+              {isStaff && <AlertStakeholdersDialog projectId={id} />}
+              {isStaff && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/reports/new?project=${id}`}>
+                    <FileText aria-hidden /> New report
+                  </Link>
+                </Button>
+              )}
+              {isOps && live && (
+                <Button asChild size="sm">
+                  <Link href={`/updates/new?project=${id}`}>
+                    <Plus aria-hidden /> Log update
+                  </Link>
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
+
+      <ProjectTabNav projectId={id} tabs={tabs} active={tab} />
+
+      {body}
     </>
   );
 }

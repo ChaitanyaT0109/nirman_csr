@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local tool settings
 /.claude/
+
+# Nirmaan's internal Ops workbook snapshot: never committed
+/data/private/

@@ -9,6 +9,7 @@ import { SelectField, TextAreaField, TextField, selectCls, useFormAction } from 
 import { saveProject } from "@/app/(app)/projects/actions";
 import { formatINR } from "@/lib/format";
 import { parseProjectForm, PROGRAMS, PROJECT_STATUS, type DonorRowInput } from "@/lib/validation";
+import { VERTICALS } from "@/lib/verticals";
 import { cn } from "@/lib/utils";
 
 export interface ProjectFormValues {
@@ -21,6 +22,11 @@ export interface ProjectFormValues {
   end_date: string | null;
   status: keyof typeof PROJECT_STATUS;
   notes: string | null;
+  vertical?: string | null;
+  district?: string | null;
+  state?: string | null;
+  beneficiaries?: number | null;
+  seeking_funding?: boolean;
   donors: DonorRowInput[];
 }
 
@@ -41,9 +47,12 @@ export function ProjectForm({
   initial,
   donors,
   people,
+  budgetLocked = false,
 }: {
   initial?: ProjectFormValues;
   donors: DonorOption[];
+  /** Running project, non-admin: the budget changes only through a donor-approved budget change. */
+  budgetLocked?: boolean;
   /** Staff who can be given access when registering a project (register only). */
   people?: PersonOption[];
 }) {
@@ -80,7 +89,32 @@ export function ProjectForm({
           placeholder="Pick a programme"
           options={Array.from(new Set([...PROGRAMS, ...(initial?.program ? [initial.program] : [])])).map((p) => ({ value: p, label: p }))}
         />
-        <TextField name="location" label="Location" defaultValue={initial?.location ?? ""} error={errors.location} placeholder="e.g. Hyderabad, Telangana" />
+        <SelectField
+          name="vertical"
+          label="Vertical"
+          defaultValue={initial?.vertical ?? ""}
+          error={errors.vertical}
+          placeholder="Pick a vertical"
+          options={Object.entries(VERTICALS).map(([value, v]) => ({ value, label: v.label }))}
+        />
+        <TextField name="location" label="School or village" defaultValue={initial?.location ?? ""} error={errors.location} placeholder="e.g. ZPHS Gachibowli" />
+        <TextField name="district" label="District" defaultValue={initial?.district ?? ""} error={errors.district} placeholder="e.g. Ranga Reddy" />
+        <TextField name="state" label="State" defaultValue={initial?.state ?? ""} error={errors.state} placeholder="e.g. Telangana" />
+        <TextField
+          name="beneficiaries"
+          label="People reached"
+          inputMode="numeric"
+          defaultValue={initial?.beneficiaries != null ? String(initial.beneficiaries) : ""}
+          error={errors.beneficiaries}
+          placeholder="e.g. 400"
+        />
+        <label className="flex items-start gap-2 self-end pb-2 text-sm">
+          <input type="checkbox" name="seeking_funding" defaultChecked={initial?.seeking_funding ?? false} className="mt-0.5 size-4 accent-primary" />
+          <span>
+            Open to co-funders
+            <span className="block text-xs text-muted-foreground">Listed on donors&apos; Funding page (project facts and the gap only).</span>
+          </span>
+        </label>
         <SelectField
           name="status"
           label="Status"
@@ -102,8 +136,15 @@ export function ProjectForm({
           inputMode="decimal"
           value={budget}
           onChange={(e) => setBudget(e.target.value)}
+          readOnly={budgetLocked}
           error={errors.budget_inr}
-          hint={budgetNum > 0 ? formatINR(budgetNum) : "Total approved budget in rupees"}
+          hint={
+            budgetLocked
+              ? "Running project: change it from Money → Budget, with the donor's approval."
+              : budgetNum > 0
+                ? formatINR(budgetNum)
+                : "Total approved budget in rupees"
+          }
           placeholder="4000000"
         />
         <TextField name="start_date" label="Start date" type="date" required defaultValue={initial?.start_date ?? ""} error={errors.start_date} />

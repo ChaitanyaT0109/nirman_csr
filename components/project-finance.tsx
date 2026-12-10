@@ -1,6 +1,9 @@
+import { ChevronRight, HandCoins, Landmark, Receipt, Wallet } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MoneyFlags, SpendSplit, StatTile, ToneBadge, UtilisationBar } from "@/components/finance-visuals";
+import { DetailPopup } from "@/components/detail-popup";
+import { ChangeStateBadge, type ChangeState } from "@/components/status-badge";
+import { MoneyFlags, SpendSplit, ToneBadge, UtilisationBar } from "@/components/finance-visuals";
 import { RecordDonationDialog, RecordExpenseDialog, RequestDonationDialog } from "@/components/finance-forms";
 import { formatDate, formatINR } from "@/lib/format";
 import {
@@ -14,26 +17,48 @@ import {
   type ExpenseRow,
 } from "@/lib/finance";
 import { EXPENSE_CATEGORIES } from "@/lib/validation";
+import { cn } from "@/lib/utils";
 
-/** Funding and finance for one project: budget utilisation, each donor's commitment, spending split. */
+/** A budget revision: raised by Partnerships, decided by the donor by email, recorded here. */
+export interface BudgetChange {
+  id: string;
+  old_budget_inr: number | string | null;
+  new_budget_inr: number | string;
+  reason: string;
+  status: ChangeState;
+  raised_by: string;
+  raised_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  decided_via: string | null;
+  donor_decided_on: string | null;
+  donor_reference: string | null;
+}
+
+/** Funding and finance for one project: utilisation, then cards that open the full lists. */
 export function ProjectFinance({
   projectId,
   budget,
   commitments,
   donations,
   expenses,
+  changes = [],
   names,
   canRecordDonation,
   canRecordExpense,
+  actions,
 }: {
   projectId: string;
   budget: number | string | null;
   commitments: CommitmentRow[];
   donations: DonationRow[];
   expenses: ExpenseRow[];
+  changes?: BudgetChange[];
   names: Map<string, string>;
   canRecordDonation: boolean;
   canRecordExpense: boolean;
+  actions?: React.ReactNode;
 }) {
   const money = projectMoney(budget, commitments, donations, expenses);
   const donorName = new Map(commitments.map((c) => [c.donor_id, c.donor_name]));
@@ -44,34 +69,15 @@ export function ProjectFinance({
     return { ...c, committed, received, spent, outstanding: Math.max(committed - received, 0), state: commitmentState(c.commitment_ends_on, committed, received) };
   });
   const options = perDonor.map((d) => ({ id: d.donor_id, name: d.donor_name, outstanding: d.outstanding }));
+  const pendingChange = changes.find((c) => c.status === "pending");
 
   return (
-    <section className="space-y-3" aria-labelledby="finance-heading">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 id="finance-heading" className="text-lg font-semibold">
-            Funding and finance
-          </h2>
-          <p className="text-sm text-muted-foreground">Budget utilisation, each donor&apos;s commitment and where the money went.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {canRecordDonation && <RecordDonationDialog projectId={projectId} donors={options} />}
-          {canRecordExpense && <RecordExpenseDialog projectId={projectId} donors={options} />}
-          {canRecordDonation && <RequestDonationDialog projectId={projectId} donors={options} />}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <StatTile label="Budget" value={formatINR(money.budget)} />
-        <StatTile
-          label="Committed by donors"
-          value={formatINR(money.committed)}
-          hint={money.budget ? `${Math.round((money.committed / money.budget) * 100)}% of budget` : undefined}
-          tone={money.budget && money.committed < money.budget ? "warn" : undefined}
-        />
-        <StatTile label="Received" value={formatINR(money.received)} hint={`${formatINR(money.outstanding)} still due`} />
-        <StatTile label="Spent" value={formatINR(money.spent)} tone={money.overBudget ? "bad" : undefined} />
-        <StatTile label="Funds in hand" value={formatINR(money.inHand)} tone={money.inHand < 0 ? "bad" : undefined} hint="received minus spent" />
+    <section className="space-y-4" aria-label="Money">
+      <div className="flex flex-wrap justify-end gap-2">
+        {actions}
+        {canRecordDonation && <RecordDonationDialog projectId={projectId} donors={options} />}
+        {canRecordExpense && <RecordExpenseDialog projectId={projectId} donors={options} />}
+        {canRecordDonation && <RequestDonationDialog projectId={projectId} donors={options} />}
       </div>
 
       <Card className="gap-3 py-4">
@@ -81,11 +87,141 @@ export function ProjectFinance({
         </CardContent>
       </Card>
 
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <DetailPopup
+          title="Budget changes"
+          description="Every budget revision, with the donor's decision."
+          wide
+          trigger={
+            <MoneyCard
+              button
+              icon={Landmark}
+              label="Budget"
+              value={formatINR(money.budget)}
+              hint={
+                pendingChange
+                  ? `Change to ${formatINR(pendingChange.new_budget_inr)} waiting for donor`
+                  : changes.length
+                    ? `${changes.length} change${changes.length === 1 ? "" : "s"}`
+                    : "No changes"
+              }
+              tone={pendingChange ? "warn" : undefined}
+            />
+          }
+        >
+          <BudgetChangeList changes={changes} names={names} />
+        </DetailPopup>
+        <MoneyCard
+          icon={HandCoins}
+          label="Committed"
+          value={formatINR(money.committed)}
+          hint={money.budget ? `${Math.round((money.committed / money.budget) * 100)}% of budget` : undefined}
+          tone={money.budget && money.committed < money.budget ? "warn" : undefined}
+        />
+        <DetailPopup
+          title="Money received"
+          description={`${formatINR(money.received)} from ${donations.length} payment${donations.length === 1 ? "" : "s"}.`}
+          wide
+          trigger={
+            <MoneyCard
+              button
+              icon={Wallet}
+              label="Received"
+              value={formatINR(money.received)}
+              hint={
+                money.outstanding > 0
+                  ? `${formatINR(money.outstanding)} still due`
+                  : donations.length
+                    ? `Last on ${formatDate(donations[0].received_on)}`
+                    : "Nothing yet"
+              }
+            />
+          }
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Donor</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {donations.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell className="align-top whitespace-nowrap">{formatDate(d.received_on)}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    {donorName.get(d.donor_id) ?? "Donor"}
+                    <span className="block text-xs text-muted-foreground">
+                      {[d.reference, d.note, `recorded by ${names.get(d.recorded_by) ?? "team"}`].filter(Boolean).join(" · ")}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right align-top font-medium tabular-nums">{formatINR(d.amount_inr)}</TableCell>
+                </TableRow>
+              ))}
+              {donations.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={3} className="py-6 text-center text-muted-foreground">
+                    No money recorded yet.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </DetailPopup>
+        <DetailPopup
+          title="Spending"
+          description={`${formatINR(money.spent)} across ${expenses.length} entr${expenses.length === 1 ? "y" : "ies"}.`}
+          wide
+          trigger={
+            <MoneyCard
+              button
+              icon={Receipt}
+              label="Spent"
+              value={formatINR(money.spent)}
+              hint={`${formatINR(money.inHand)} in hand`}
+              tone={money.overBudget || money.inHand < 0 ? "bad" : undefined}
+            />
+          }
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>What</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {expenses.map((e) => (
+                <TableRow key={e.id}>
+                  <TableCell className="align-top whitespace-nowrap">{formatDate(e.spent_on)}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    {e.description ?? EXPENSE_CATEGORIES[e.category]}
+                    <span className="block text-xs text-muted-foreground">
+                      {EXPENSE_CATEGORIES[e.category]}
+                      {e.donor_id ? ` · from ${donorName.get(e.donor_id) ?? "donor"} funds` : ""} · {names.get(e.recorded_by) ?? "team"}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right align-top font-medium tabular-nums">{formatINR(e.amount_inr)}</TableCell>
+                </TableRow>
+              ))}
+              {expenses.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={3} className="py-6 text-center text-muted-foreground">
+                    No spending recorded yet.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </DetailPopup>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle className="text-base">Donors on this project</CardTitle>
-            <CardDescription>Each donor separately: what they pledged, paid and what their funds paid for.</CardDescription>
+            <CardTitle className="text-base">Donors</CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>
@@ -125,58 +261,98 @@ export function ProjectFinance({
         </Card>
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-base">Spending split</CardTitle>
-            <CardDescription>{formatINR(money.spent)} spent across {expenses.length} entries.</CardDescription>
+            <CardTitle className="text-base">Where it went</CardTitle>
+            <CardDescription>By category</CardDescription>
           </CardHeader>
           <CardContent>
             <SpendSplit rows={spendByCategory(expenses)} />
           </CardContent>
         </Card>
       </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Money received</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {donations.slice(0, 8).map((d) => (
-              <div key={d.id} className="flex items-start justify-between gap-3 rounded-md border p-2 text-sm">
-                <div className="min-w-0">
-                  <p className="font-medium">{donorName.get(d.donor_id) ?? "Donor"}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatDate(d.received_on)}
-                    {d.reference ? ` · ${d.reference}` : ""} · recorded by {names.get(d.recorded_by) ?? "team"}
-                  </p>
-                </div>
-                <span className="font-semibold tabular-nums">{formatINR(d.amount_inr)}</span>
-              </div>
-            ))}
-            {donations.length === 0 && <p className="text-sm text-muted-foreground">No money recorded yet.</p>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Recent spending</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {expenses.slice(0, 8).map((e) => (
-              <div key={e.id} className="flex items-start justify-between gap-3 rounded-md border p-2 text-sm">
-                <div className="min-w-0">
-                  <p className="font-medium">{e.description ?? EXPENSE_CATEGORIES[e.category]}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {EXPENSE_CATEGORIES[e.category]} · {formatDate(e.spent_on)}
-                    {e.donor_id ? ` · from ${donorName.get(e.donor_id) ?? "donor"} funds` : ""} · {names.get(e.recorded_by) ?? "team"}
-                  </p>
-                </div>
-                <span className="font-semibold tabular-nums">{formatINR(e.amount_inr)}</span>
-              </div>
-            ))}
-            {expenses.length === 0 && <p className="text-sm text-muted-foreground">No spending recorded yet.</p>}
-          </CardContent>
-        </Card>
-      </div>
     </section>
+  );
+}
+
+/**
+ * A money figure. With `button` it renders a <button> (used as a DetailPopup trigger, which
+ * attaches the click handler on the client); otherwise a plain card.
+ */
+function MoneyCard({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  tone,
+  button: clickable = false,
+  ...props
+}: {
+  icon: typeof Wallet;
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "warn" | "bad";
+  button?: boolean;
+} & React.ComponentProps<"button">) {
+  const body = (
+    <>
+      <span className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <Icon className="size-4" aria-hidden /> {label}
+        </span>
+        {clickable && <ChevronRight className="size-4" aria-hidden />}
+      </span>
+      <span className="mt-2 block text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-xl">{value}</span>
+      {hint && (
+        <span
+          className={cn(
+            "mt-0.5 block text-xs text-muted-foreground",
+            tone === "bad" && "text-status-delayed",
+            tone === "warn" && "text-status-at-risk",
+          )}
+        >
+          {hint}
+        </span>
+      )}
+    </>
+  );
+  const cls = "block min-w-0 rounded-xl border bg-card p-4 text-left shadow-xs";
+  if (!clickable) return <div className={cls}>{body}</div>;
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(cls, "transition-all hover:border-primary/40 hover:shadow-md focus-visible:border-ring focus-visible:outline-none")}
+    >
+      {body}
+    </button>
+  );
+}
+
+export function BudgetChangeList({ changes, names }: { changes: BudgetChange[]; names: Map<string, string> }) {
+  if (!changes.length) return <p className="text-sm text-muted-foreground">The budget has not been changed.</p>;
+  return (
+    <ol className="space-y-3">
+      {changes.map((c) => (
+        <li key={c.id} className="space-y-1.5 rounded-lg border p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium tabular-nums">
+              {formatINR(c.old_budget_inr)} → {formatINR(c.new_budget_inr)}
+            </span>
+            <ChangeStateBadge status={c.status} waiting="Waiting for donor" />
+          </div>
+          <p>{c.reason}</p>
+          <p className="text-xs text-muted-foreground">
+            Asked by {names.get(c.raised_by) ?? "Partnerships"} on {formatDate(c.raised_at)}
+            {c.status === "approved" || c.status === "declined"
+              ? ` · ${c.status} by the donor${c.donor_decided_on ? ` on ${formatDate(c.donor_decided_on)}` : ""}${
+                  c.donor_reference ? ` (email: ${c.donor_reference})` : ""
+                }, recorded by ${names.get(c.decided_by ?? "") ?? "Partnerships"}`
+              : ""}
+          </p>
+          {c.decision_note && <p className="rounded-md bg-muted p-2 text-xs">{c.decision_note}</p>}
+        </li>
+      ))}
+    </ol>
   );
 }
 

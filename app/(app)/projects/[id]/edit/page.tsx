@@ -14,7 +14,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
   const [{ data: project }, { data: links }, { data: donors }] = await Promise.all([
     supabase
       .from("projects")
-      .select("id, title, program, location, budget_inr, start_date, end_date, status, notes, is_reference, donor_id")
+      .select("id, title, program, location, budget_inr, start_date, end_date, status, notes, is_reference, donor_id, vertical, district, state, beneficiaries, seeking_funding")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("project_donors").select("donor_id, committed_inr, commitment_ends_on, is_lead").eq("project_id", id),
@@ -51,9 +51,15 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
               end_date: project.end_date,
               status: project.status as ProjectStatus,
               notes: project.notes,
+              vertical: project.vertical,
+              district: project.district,
+              state: project.state,
+              beneficiaries: project.beneficiaries,
+              seeking_funding: project.seeking_funding,
               donors: rows.length ? rows : [{ donorId: project.donor_id, committed: "", endsOn: "" }],
             }}
             donors={(donors ?? []).map((d) => ({ id: d.id, name: d.name, funding_type: d.funding_type }))}
+            budgetLocked={!ctx.isAdmin && project.status !== "planning" && project.budget_inr !== null}
           />
         </CardContent>
       </Card>

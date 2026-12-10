@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
+import { ThemeSwitcher } from "@/components/theme-switcher";
 import { getSession } from "@/lib/session";
 import { openReturnedUpdates } from "@/lib/queries";
 
@@ -13,12 +14,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const staffProjects = Object.entries(ctx.roles).filter(([, r]) => r === "partnerships").map(([id]) => id);
   const opsProjects = Object.entries(ctx.roles).filter(([, r]) => r === "operations").map(([id]) => id);
 
-  // Pending approvals on projects where I'm Partnerships (admin: all); my returned updates as Ops
-  let pendingQuery = supabase
+  // Pending approvals on projects where I'm Partnerships (admin: all); my returned updates as Ops.
+  // Filtered here rather than with .in(): a list of hundreds of project ids would overflow the URL.
+  const staffSet = new Set(staffProjects);
+  const pendingQuery = supabase
     .from("progress_updates")
-    .select("id, milestones!inner(project_id)", { count: "exact", head: true })
-    .eq("status", "pending");
-  if (!ctx.isAdmin) pendingQuery = pendingQuery.in("milestones.project_id", staffProjects);
+    .select("id, milestones!inner(project_id)")
+    .eq("status", "pending")
+    .limit(1000)
+    .then(({ data }) => ({
+      count: ((data ?? []) as unknown as { milestones: { project_id: string } }[]).filter(
+        (u) => ctx.isAdmin || staffSet.has(u.milestones.project_id),
+      ).length,
+    }));
 
   const [pending, returned, unread, signups] = await Promise.all([
     staffProjects.length || ctx.isAdmin ? pendingQuery : Promise.resolve({ count: 0 }),
@@ -60,25 +68,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           returnedCount: returned.count ?? 0,
         }}
       />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <header className="no-print flex h-14 shrink-0 items-center gap-2 border-b px-4 md:px-6">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mx-1 h-4" />
-          <span className="truncate text-sm font-medium">Nirmaan · CSR workspace</span>
+          <span className="truncate text-sm font-medium">Nirmaan CSR</span>
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden rounded-full border bg-card px-2.5 py-1 text-[11px] whitespace-nowrap text-muted-foreground xl:inline">
-              Demo: synthetic live data + published public figures
-            </span>
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-status-on-track/10 p-2 text-[11px] font-medium whitespace-nowrap text-status-on-track lg:px-2.5 lg:py-1"
-              title="Live · refreshes every 30 s"
+              className="inline-flex items-center gap-1.5 rounded-full p-2 text-[11px] font-medium whitespace-nowrap text-status-on-track lg:px-2.5 lg:py-1"
+              title="Live: refreshes every 30 seconds"
             >
               <span className="relative flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-status-on-track opacity-60" />
                 <span className="relative inline-flex size-2 rounded-full bg-status-on-track" />
               </span>
-              <span className="sr-only lg:not-sr-only">Live · refreshes every 30 s</span>
+              <span className="sr-only lg:not-sr-only">Live</span>
             </span>
+            <ThemeSwitcher />
             <Link
               href="/notifications"
               className="relative inline-flex size-9 items-center justify-center rounded-full border bg-card transition-colors hover:bg-accent"
@@ -93,7 +99,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </Link>
           </div>
         </header>
-        <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-6 p-4 md:p-8">{children}</div>
+        <div className="mx-auto flex w-full min-w-0 max-w-[1400px] flex-1 flex-col gap-6 p-4 md:p-8">{children}</div>
       </SidebarInset>
       <AutoRefresh intervalMs={30_000} />
     </SidebarProvider>

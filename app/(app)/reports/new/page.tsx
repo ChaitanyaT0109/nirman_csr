@@ -7,6 +7,7 @@ import { getSession, landingPath } from "@/lib/session";
 import { formatDate } from "@/lib/format";
 import { buildEditionPayload, defaultPeriodLabel, signEditionPhotos } from "@/lib/edition";
 import { cn } from "@/lib/utils";
+import { aiEnabled } from "@/lib/ai";
 
 interface FunderRow {
   donor_id: string;
@@ -31,6 +32,8 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
   if (!chosen) notFound();
 
   const period = defaultPeriodLabel();
+  const { data: itemRows } = await supabase.from("milestones").select("id").eq("project_id", project);
+  const itemIds = (itemRows ?? []).map((m) => m.id as string);
   const [payload, { data: previous }, { count: pending }, { count: returned }] = await Promise.all([
     buildEditionPayload(supabase, project, chosen.donor_id, period, null, ctx.fullName),
     supabase
@@ -43,13 +46,13 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
       .maybeSingle(),
     supabase
       .from("progress_updates")
-      .select("id, milestones!inner(project_id)", { count: "exact", head: true })
-      .eq("milestones.project_id", project)
+      .select("id", { count: "exact", head: true })
+      .in("milestone_id", itemIds)
       .eq("status", "pending"),
     supabase
       .from("progress_updates")
-      .select("id, milestones!inner(project_id)", { count: "exact", head: true })
-      .eq("milestones.project_id", project)
+      .select("id", { count: "exact", head: true })
+      .in("milestone_id", itemIds)
       .eq("status", "rejected"),
   ]);
   if (!payload) notFound();
@@ -113,7 +116,7 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
         <EditionView payload={payload} revision={null} issuedAt={null} draft photoUrls={photoUrls} />
       </div>
       <div className="xl:sticky xl:top-4 xl:self-start">
-        <IssueEditionForm projectId={project} donorId={chosen.donor_id} donorName={chosen.donors?.name ?? "this donor"} defaultPeriod={period} />
+        <IssueEditionForm projectId={project} donorId={chosen.donor_id} donorName={chosen.donors?.name ?? "this donor"} defaultPeriod={period} ai={aiEnabled()} />
       </div>
     </div>
   );
