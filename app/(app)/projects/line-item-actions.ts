@@ -80,6 +80,7 @@ export async function saveLineItem(formData: FormData): Promise<ActionResult> {
 
   const row = {
     title: v.title,
+    kind: v.kind,
     metric_id: metricId,
     start_date: v.startDate || null,
     due_date: v.dueDate,
