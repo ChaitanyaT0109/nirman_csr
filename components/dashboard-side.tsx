@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ClipboardCheck, FileClock, ListChecks, PencilLine, Undo2, Wallet, type LucideIcon } from "lucide-react";
+import { ChevronRight, ClipboardCheck, FileClock, ListChecks, PencilLine, Undo2, Wallet, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { createClient } from "@/lib/supabase/server";
 import type { SessionContext } from "@/lib/session";
@@ -117,7 +117,7 @@ function monthName(iso: string) {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-/** Portfolio money at a glance: budget → received → spent, for projects that have finance data. */
+/** Portfolio money at a glance: budget, received and spent, for projects that have finance data. */
 export async function FundCard({ supabase, projects }: { supabase: Supabase; projects: PortfolioProject[] }) {
   const withBudget = projects.filter((p) => !p.is_reference && p.status !== "cancelled" && (p.budget_inr ?? 0) > 0);
   const ids = new Set(withBudget.map((p) => p.id));
@@ -136,7 +136,7 @@ export async function FundCard({ supabase, projects }: { supabase: Supabase; pro
       <Card className="gap-3 transition-shadow group-hover:shadow-md">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">Fund utilisation</CardTitle>
-          <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+          <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
         </CardHeader>
         <CardContent className="space-y-3">
           <p>

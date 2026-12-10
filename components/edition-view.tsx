@@ -83,7 +83,7 @@ export function EditionView({
         <p className="text-sm text-muted-foreground">
           {p.project.budget_inr ? `Project budget ${formatINR(p.project.budget_inr)} · ` : ""}
           {p.donor.committed_inr ? `${p.donor.name}'s commitment ${formatINR(p.donor.committed_inr)} · ` : ""}
-          Project period {formatDate(p.project.start_date)} – {formatDate(p.project.end_date)}
+          Project period {formatDate(p.project.start_date)} to {formatDate(p.project.end_date)}
         </p>
       )}
 
@@ -119,13 +119,13 @@ export function EditionView({
                     </span>
                   </td>
                   <td className="py-2 pr-3 tabular-nums">
-                    {m.target_value != null ? `${formatNumber(m.target_value)} ${m.unit}` : m.target_text ?? "—"}
+                    {m.target_value != null ? `${formatNumber(m.target_value)} ${m.unit}` : m.target_text ?? "-"}
                     <Cite n={m.target_source_n} />
                   </td>
                   <td className="py-2 pr-3 tabular-nums">
-                    {m.approved_actual != null ? `${formatNumber(m.approved_actual)} ${m.unit}` : m.approved_text ?? "—"}
+                    {m.approved_actual != null ? `${formatNumber(m.approved_actual)} ${m.unit}` : m.approved_text ?? "-"}
                   </td>
-                  <td className="py-2 pr-3 tabular-nums">{m.progress != null ? formatPct(m.progress) : "—"}</td>
+                  <td className="py-2 pr-3 tabular-nums">{m.progress != null ? formatPct(m.progress) : "-"}</td>
                   <td className="py-2">
                     <StatusBadge status={m.status} />
                   </td>

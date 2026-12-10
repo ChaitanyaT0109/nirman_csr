@@ -118,7 +118,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SKIP = /(_id|_path|_mime|_url|_hash|_by|payload)$|^(id|origin|value_form|locator|has_consent|source_id|metric_id)$/;
 
 export function show(key: string, v: unknown): string {
-  if (v === null || v === undefined || v === "") return "—";
+  if (v === null || v === undefined || v === "") return "-";
   if (key === "vertical" && typeof v === "string") return verticalLabel(v);
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "number" || (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v))) {

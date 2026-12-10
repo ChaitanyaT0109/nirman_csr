@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, Briefcase, Building, ChevronDown, HardHat, ShieldCheck } from "lucide-react";
+import { Briefcase, Building, ChevronDown, HardHat, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -89,7 +89,6 @@ export function LoginForm({ className, showDemo = false, ...props }: React.Compo
         )}
         <Button type="submit" className="h-11 w-full text-base shadow-sm" disabled={isLoading}>
           {isLoading ? "Signing in…" : "Sign in"}
-          {!isLoading && <ArrowRight aria-hidden />}
         </Button>
       </form>
 

@@ -28,7 +28,7 @@ const STATUS_LABEL: Record<string, string> = {
 const REPORTED_LABEL: Record<string, string> = { on_track: "On track", at_risk: "At risk", delayed: "Delayed", completed: "Completed" };
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
-/** Nirmaan's trackers run April–March: the 12 month columns of the current financial year. */
+/** Nirmaan's trackers run April to March: the 12 month columns of the current financial year. */
 function fyMonths(): { key: string; label: string }[] {
   const now = new Date(today());
   const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
@@ -107,7 +107,7 @@ async function portfolioSheets(supabase: Supabase): Promise<Sheet[]> {
     ];
   });
 
-  // Monthly approved progress per line item, like the "Detailed Projects" tabs (Apr → Mar):
+  // Monthly approved progress per line item, like the "Detailed Projects" tabs (April to March):
   // a figure for number items (summed), otherwise the latest reported status and note that month.
   const months = fyMonths();
   const perMonth = new Map<string, number>();
@@ -194,7 +194,7 @@ async function projectSheets(supabase: Supabase, projectId: string): Promise<{ s
           `${VERB[r.action]} ${ENTITY[r.entity] ?? r.entity}`,
           r.entity_label || null,
           fieldsOf(r, 30)
-            .map((f) => (f.from !== undefined ? `${f.label}: ${f.from} → ${f.to}` : `${f.label}: ${f.to}`))
+            .map((f) => (f.from !== undefined ? `${f.label}: from ${f.from} to ${f.to}` : `${f.label}: ${f.to}`))
             .join("; ") || null,
         ]),
       },

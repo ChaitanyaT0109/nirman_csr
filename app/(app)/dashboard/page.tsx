@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, FileText, HandHeart } from "lucide-react";
+import { ChevronRight, FileText, HandHeart } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
 import { PortfolioView } from "@/components/portfolio-view";
 import { aiEnabled } from "@/lib/ai";
@@ -47,9 +47,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <>
               <WaitingPanel supabase={supabase} ctx={ctx} projects={data.all} />
               <FundCard supabase={supabase} projects={data.all} />
-              <p className="px-1 text-xs text-muted-foreground">
-                Nirmaan Ops tracker data (FY 2025-26) is shown one year later, as FY 2026-27.
-              </p>
             </>
           )}
         </aside>
@@ -76,7 +73,7 @@ function DonorAside() {
                 <span className="block font-medium">{l.title}</span>
                 <span className="block text-xs text-muted-foreground">{l.text}</span>
               </span>
-              <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+              <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
             </CardContent>
           </Card>
         </Link>

@@ -30,7 +30,7 @@ export function normalisePhone(raw: string): string | null {
 
 /** +919063149028 -> +91 90631 49028 ; +19807109667 -> +1 (980) 710-9667 */
 export function formatPhone(e164: string | null | undefined): string {
-  if (!e164) return "—";
+  if (!e164) return "-";
   const india = e164.match(/^\+91(\d{5})(\d{5})$/);
   if (india) return `+91 ${india[1]} ${india[2]}`;
   const nanp = e164.match(/^\+1(\d{3})(\d{3})(\d{4})$/);

@@ -26,7 +26,7 @@ const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/
 
 type Search = Promise<{ fy?: string; q?: string; missing?: string; page?: string }>;
 
-/** Which monthly, quarterly and annual reports each project has sent this financial year (like the Ops tracker's Reports Status sheet). */
+/** Which monthly, quarterly and annual reports each project has sent this financial year (like Nirmaan's Reports Status sheet). */
 export default async function ReportsStatusPage({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
   const { supabase, ctx } = await getSession();
@@ -184,7 +184,7 @@ export default async function ReportsStatusPage({ searchParams }: { searchParams
                               <span className="sr-only">Sent, open</span>
                             </Link>
                           ) : (
-                            <span className="inline-flex p-0.5" title="Sent (Ops tracker)">
+                            <span className="inline-flex p-0.5" title="Sent">
                               <CircleCheck className="size-4 text-status-on-track" aria-hidden />
                               <span className="sr-only">Sent</span>
                             </span>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Heart } from "lucide-react";
+import { ChevronRight, Heart } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProjectStatusBadge } from "@/components/status-badge";
 import { StatTile, ToneBadge } from "@/components/finance-visuals";
@@ -121,8 +121,8 @@ export default async function ContributionsPage() {
                     ))}
                   </ul>
                 )}
-                <Link href={`/projects/${p.project_id}`} className="inline-block text-sm font-medium text-primary hover:underline">
-                  See approved progress →
+                <Link href={`/projects/${p.project_id}`} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                  See approved progress <ChevronRight className="size-4" aria-hidden />
                 </Link>
               </CardContent>
             </Card>

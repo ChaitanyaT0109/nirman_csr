@@ -25,7 +25,7 @@ export default async function ReportsPage() {
     .map(([id]) => id);
 
   const [{ data: editions }, { data: projects }] = await Promise.all([
-    // Editions issued here. Reports marked as sent in the Ops tracker show on the Status grid instead.
+    // Editions issued here. Reports marked as sent elsewhere show on the Status grid instead.
     supabase
       .from("donor_reports")
       .select("id, period_label, revision, issued_at, project_id, projects(title), donors(name)")

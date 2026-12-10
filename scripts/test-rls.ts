@@ -45,7 +45,7 @@ async function main() {
   const { data: projects } = await admin.from("projects").select("id, title, donor_id, is_reference");
   const projectId = (prefix: string) => projects!.find((p) => !p.is_reference && (p.title as string).startsWith(prefix))!.id as string;
   const womenInTech = projectId("Women in Tech");
-  const lake = projectId("Lake Restoration — Phase 1");
+  const lake = projectId("Lake Restoration - Phase 1");
   const youth = projectId("Youth Skilling");
 
   // ------------------------------------------------------------------ donor account
@@ -125,7 +125,7 @@ async function main() {
   console.log("\nLine items, logos and sending editions (needs migration 006)");
   const { error: probe } = await admin.rpc("send_edition", { p_report: "00000000-0000-0000-0000-000000000000", p_message: null });
   if (probe && /schema cache|function/i.test(probe.message)) {
-    console.log("  – skipped: run supabase/migrations/006 first");
+    console.log("  - skipped: run supabase/migrations/006 first");
   } else {
     const { data: aMetric } = await admin.from("metrics").select("id").eq("project_id", priyaProject).limit(1).single();
     // Ops can't add line items
@@ -192,7 +192,7 @@ async function main() {
   const ids = (allProjects ?? []).map((p) => p.id as string);
   const { data: donorSpend, error: spendErr } = await donor.rpc("project_spending", { p_projects: ids });
   if (spendErr && /schema cache|function/i.test(spendErr.message)) {
-    console.log("  – skipped: run supabase/migrations/007 first");
+    console.log("  - skipped: run supabase/migrations/007 first");
   } else {
     const { data: visible } = await donor.from("projects").select("id");
     const canSee = new Set((visible ?? []).map((p) => p.id as string));
@@ -210,7 +210,7 @@ async function main() {
   console.log("\nOps workflow: line-item agreement, change requests, log, history (needs migration 008)");
   const { error: probe8 } = await admin.rpc("projects_seeking_funding");
   if (probe8 && /schema cache|function/i.test(probe8.message)) {
-    console.log("  – skipped: run supabase/migrations/008 first");
+    console.log("  - skipped: run supabase/migrations/008 first");
   } else {
     const startedAt = new Date().toISOString();
     const { data: liveProjects } = await admin
@@ -434,7 +434,7 @@ async function main() {
   }
 
   // ------------------------------------------------------------------ donor self sign-up
-  console.log("\nDonor self sign-up → verification");
+  console.log("\nDonor self sign-up to verification");
   const email = `signup-test-${Date.now()}@${DOMAIN}`;
   const { data: created, error: cErr } = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: "Test Sign-up" } });
   if (cErr) throw cErr;

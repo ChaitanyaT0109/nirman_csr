@@ -180,7 +180,7 @@ export function mapRecords(headers: string[], records: Record<string, string>[],
     if (!metricRaw && !milestoneRaw) err("Add a milestone or metric name.");
 
     const metric = metricRaw || milestoneRaw;
-    const milestone = milestoneRaw || (scope ? `${metric} — ${scope}` : metric);
+    const milestone = milestoneRaw || (scope ? `${metric} (${scope})` : metric);
     const unit = pick(rec, "unit") || "count";
 
     // Target and actual: exact numbers, or qualified text like "60+ women" (never turned into a %)

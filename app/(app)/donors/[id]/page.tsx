@@ -229,7 +229,7 @@ export default async function DonorPage({
                       </span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {l.committed_inr ? formatINR(l.committed_inr) : "—"}
+                      {l.committed_inr ? formatINR(l.committed_inr) : "-"}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatINR(got)}
@@ -285,7 +285,7 @@ export default async function DonorPage({
                     {titleOf.get(d.project_id)}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {d.reference ?? "—"}
+                    {d.reference ?? "-"}
                   </TableCell>
                   <TableCell className="pr-6 text-right tabular-nums">
                     {formatINR(d.amount_inr)}

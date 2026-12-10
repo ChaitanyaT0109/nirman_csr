@@ -1,6 +1,6 @@
 import { Briefcase, GraduationCap, HeartPulse, Leaf, LifeBuoy, Sprout, Users, type LucideIcon } from "lucide-react";
 
-/** Nirmaan's seven programme verticals (nirmaan.org → Programs). Keys match projects.vertical. */
+/** Nirmaan's seven programme verticals (the Programs menu on nirmaan.org). Keys match projects.vertical. */
 export const VERTICALS = {
   holistic_education: { label: "Holistic Education", short: "Education", icon: GraduationCap },
   economic_empowerment: { label: "Economic Empowerment", short: "Livelihoods", icon: Briefcase },

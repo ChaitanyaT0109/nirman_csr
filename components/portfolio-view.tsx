@@ -154,7 +154,7 @@ export function PortfolioView({ data, base, ai = false }: { data: Portfolio; bas
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{r.title}</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {[r.donor, place].filter(Boolean).join(" · ") || "—"}
+                      {[r.donor, place].filter(Boolean).join(" · ") || "-"}
                     </span>
                   </span>
                   {r.is_reference ? <ReferenceBadge /> : <StatusBadge status={r.health} />}

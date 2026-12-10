@@ -24,7 +24,7 @@ interface Opportunity {
   you_fund: boolean;
 }
 
-/** Live projects open to co-funding. Shows the project and the gap only — never who funds it or how much. */
+/** Live projects open to co-funding. Shows the project and the gap only, never who funds it or how much. */
 export default async function FundingPage() {
   const { supabase, ctx } = await getSession();
   if (ctx.signupStatus) redirect("/welcome");
@@ -76,7 +76,7 @@ export default async function FundingPage() {
                   )}
                   {(r.start_date || r.end_date) && (
                     <li className="flex items-center gap-2">
-                      <CalendarRange className="size-4" aria-hidden /> {formatDate(r.start_date)} – {formatDate(r.end_date)}
+                      <CalendarRange className="size-4" aria-hidden /> {formatDate(r.start_date)} to {formatDate(r.end_date)}
                     </li>
                   )}
                 </ul>

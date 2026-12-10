@@ -15,7 +15,7 @@ export const LOG_ENTRY_LABEL: Record<LogEntryKind, string> = {
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
-/** Indian financial year (April–March) that contains a date, as its starting year. */
+/** Indian financial year (April to March) that contains a date, as its starting year. */
 export function fyOf(date: string) {
   const [y, m] = date.split("-").map(Number);
   return m >= 4 ? y : y - 1;
@@ -24,7 +24,7 @@ export const fyLabel = (y: number) => `FY ${y}-${String((y + 1) % 100).padStart(
 
 /**
  * Works out what an edition covers from its period label, so the Reports Status grid can tick it:
- * "December 2026" → monthly; "Q3 FY 2026-27" → quarterly; "Annual FY 2026-27" / "FY 2026-27" → annual.
+ * "December 2026" is monthly; "Q3 FY 2026-27" is quarterly; "Annual FY 2026-27" / "FY 2026-27" is annual.
  */
 export function periodFromLabel(label: string): { kind: "monthly" | "quarterly" | "annual" | "other"; start: string | null } {
   const t = label.trim().toLowerCase();
@@ -47,7 +47,7 @@ export function periodFromLabel(label: string): { kind: "monthly" | "quarterly" 
   return { kind: "other", start: null };
 }
 
-/** Old → new lines for a suggested line-item change. */
+/** Old and new values for a suggested line-item change, as plain sentences. */
 
 export function changeLines(c: {
   old_start_date: string | null;
@@ -59,10 +59,10 @@ export function changeLines(c: {
   unit?: string;
 }) {
   const out: string[] = [];
-  if (c.new_start_date && c.new_start_date !== c.old_start_date) out.push(`Start ${formatDate(c.old_start_date)} → ${formatDate(c.new_start_date)}`);
-  if (c.new_due_date && c.new_due_date !== c.old_due_date) out.push(`Due ${formatDate(c.old_due_date)} → ${formatDate(c.new_due_date)}`);
+  if (c.new_start_date && c.new_start_date !== c.old_start_date) out.push(`Start date moves from ${formatDate(c.old_start_date)} to ${formatDate(c.new_start_date)}`);
+  if (c.new_due_date && c.new_due_date !== c.old_due_date) out.push(`Due date moves from ${formatDate(c.old_due_date)} to ${formatDate(c.new_due_date)}`);
   if (c.new_target_value != null && Number(c.new_target_value) !== Number(c.old_target_value)) {
-    out.push(`Target ${formatNumber(c.old_target_value)} → ${formatNumber(c.new_target_value)}${c.unit ? ` ${c.unit}` : ""}`);
+    out.push(`Target changes from ${formatNumber(c.old_target_value)} to ${formatNumber(c.new_target_value)}${c.unit ? ` ${c.unit}` : ""}`);
   }
   return out;
 }

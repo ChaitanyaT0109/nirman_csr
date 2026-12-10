@@ -79,7 +79,7 @@ export function ProjectForm({
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-3 text-base font-semibold">Project details</legend>
-        <TextField name="title" label="Project name" required defaultValue={initial?.title} error={errors.title} className="sm:col-span-2" placeholder="e.g. Youth Skilling & Placement — Gachibowli" />
+        <TextField name="title" label="Project name" required defaultValue={initial?.title} error={errors.title} className="sm:col-span-2" placeholder="e.g. Youth Skilling & Placement, Gachibowli" />
         <SelectField
           name="program"
           label="Programme"
@@ -140,7 +140,7 @@ export function ProjectForm({
           error={errors.budget_inr}
           hint={
             budgetLocked
-              ? "Running project: change it from Money → Budget, with the donor's approval."
+              ? "Running project: change it on the Money tab, with the donor's approval."
               : budgetNum > 0
                 ? formatINR(budgetNum)
                 : "Total approved budget in rupees"

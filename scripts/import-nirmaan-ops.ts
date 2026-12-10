@@ -6,12 +6,12 @@
  *   npm run import:ops -- --apply           -> loads it (adds to what's there)
  *   npm run import:ops -- --apply --replace -> first removes what the previous run loaded
  *
- * Input:  data/private/nirmaan-ops-fy2526.xlsx — Nirmaan's internal data. Git-ignored: never commit it.
- * Output: data/private/ops-import-manifest.json — ids this run created (used by --replace).
+ * Input:  data/private/nirmaan-ops-fy2526.xlsx - Nirmaan's internal data. Git-ignored: never commit it.
+ * Output: data/private/ops-import-manifest.json - ids this run created (used by --replace).
  *
  * What is loaded: donors (companies), one project per school/village/centre (vertical, place,
  * beneficiaries, type, started FY, Red/Amber/Green + reason), the MoU line items (agreed), the
- * Apr–Mar notes as approved monthly updates (only months up to today), Skills training/placement
+ * Apr-Mar notes as approved monthly updates (only months up to today), Skills training/placement
  * figures, and the Reports Status sheet ("Yes" = report sent).
  *
  * Privacy: staff names, phone numbers and the Remarks columns are NOT loaded. Names found in those
@@ -37,7 +37,7 @@ const MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "
 const now = new Date();
 const THIS_MONTH = `${now.toISOString().slice(0, 7)}-01`;
 
-/** FY month index (0 = April) → first day of that month, after the shift. */
+/** FY month index (0 = April) to first day of that month, after the shift. */
 const monthStart = (i: number) => {
   const y = 2025 + SHIFT_YEARS + (i >= 9 ? 1 : 0);
   return `${y}-${String(((i + 3) % 12) + 1).padStart(2, "0")}-01`;
@@ -60,7 +60,7 @@ const s = (c: Cell) => (c == null ? "" : String(c).replace(/\s+/g, " ").trim());
 const norm = (c: Cell) => s(c).toLowerCase().replace(/[^a-z0-9]/g, "");
 const isCaps = (t: string) => /[A-Z]/.test(t) && t === t.toUpperCase();
 const SMALL = new Set(["of", "in", "and", "for", "the", "to", "a", "at", "on"]);
-/** ALL-CAPS → Title Case, keeping short acronyms (HSBC, CGI, IT, ETC) as they are. */
+/** ALL-CAPS to Title Case, keeping short acronyms (HSBC, CGI, IT, ETC) as they are. */
 function tidyCaps(t: string): string {
   if (!isCaps(t)) return t;
   return t
@@ -81,6 +81,8 @@ const FIXES: [RegExp, string][] = [
   [/\bAgriculute\b/gi, "Agriculture"],
   [/\bAssesments\b/gi, "Assessments"],
   [/\bFinacial\b/gi, "Financial"],
+  [/\s*[—–]\s*/g, " - "], // long dashes read as plain hyphens
+  [/\s*→\s*/g, " to "],
 ];
 const fix = (t: string) => FIXES.reduce((acc, [re, to]) => acc.replace(re, to), t);
 const clean = (c: Cell) => fix(tidyCaps(s(c)));
@@ -105,7 +107,7 @@ const similar = (a: string, b: string) =>
 
 // ------------------------------------------------------------------------------------ dates
 const MONTH_NO: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-/** A workbook date (serial number or text like "26th October 2025", "20-02-2026") → ISO, unshifted. */
+/** A workbook date (serial number or text like "26th October 2025", "20-02-2026") to ISO, unshifted. */
 function parseDate(c: Cell): string | null {
   if (typeof c === "number") return excelDate(c);
   const t = s(c).toLowerCase();
@@ -126,7 +128,7 @@ function shift(date: string | null): string | null {
   dt.setUTCFullYear(dt.getUTCFullYear() + SHIFT_YEARS);
   return dt.toISOString().slice(0, 10);
 }
-/** "FY 2024-25", "2025", "APR'25 TO MAR'26", a date… → shifted "FY yyyy-yy", or null. */
+/** "FY 2024-25", "2025", "APR'25 TO MAR'26", a date… to shifted "FY yyyy-yy", or null. */
 function startedFy(c: Cell): string | null {
   let y: number | null = null;
   if (typeof c === "number") {
@@ -327,9 +329,9 @@ function itemOutcome(it: Item): "completed" | "delayed" | "on_track" | null {
   return null;
 }
 const OUTCOME_NOTE: Record<string, string> = {
-  completed: "Line item completed (Ops tracker).",
-  delayed: "Flagged red in the Ops tracker: not on schedule.",
-  on_track: "In progress (Ops tracker).",
+  completed: "Line item completed.",
+  delayed: "Not on schedule.",
+  on_track: "In progress.",
 };
 function ragOf(p: Proj): { rag: string | null; status: "active" | "completed"; reason: string | null } {
   const r = p.rag.toLowerCase();
@@ -338,14 +340,14 @@ function ragOf(p: Proj): { rag: string | null; status: "active" | "completed"; r
   let reason = p.reason ? scrub(p.reason).slice(0, 500) : null;
   if ((rag === "red" || rag === "amber") && (!reason || reason.length < 5)) {
     const late = p.items.filter((i) => itemOutcome(i) === "delayed").length;
-    reason = late ? `${late} line item${late === 1 ? " is" : "s are"} behind schedule (Ops tracker).` : "Marked in the Ops tracker; reason not recorded.";
+    reason = late ? `${late} line item${late === 1 ? " is" : "s are"} behind schedule.` : "Reason not recorded.";
   }
   return { rag, status: "active", reason: rag === "green" ? null : reason };
 }
 const projectTitle = (p: Proj) => {
   const name = fix(tidyCaps(ABBREV[norm(p.projectName)] ?? p.projectName)) || "Project";
   const place = clean(p.location);
-  return (place && norm(place) !== norm(name) ? `${name} — ${place}` : name).slice(0, 200);
+  return (place && norm(place) !== norm(name) ? `${name} - ${place}` : name).slice(0, 200);
 };
 
 // ------------------------------------------------------------------------------------ main
@@ -388,7 +390,7 @@ async function main() {
       for (const m of it.monthly ?? []) {
         const pm = monthStart(m.month);
         if (pm > THIS_MONTH) { futureSkipped++; continue; }
-        updates.push({ value_form: "exact", metric_value: m.value, period_month: pm, note: m.label ? `${m.label} total (Ops tracker).` : null, locator: `${p.sheet} - Detailed Projects, row ${p.row}, ${m.label ?? MONTHS[m.month]}` });
+        updates.push({ value_form: "exact", metric_value: m.value, period_month: pm, note: m.label ? `${m.label} total.` : null, locator: `${p.sheet} - Detailed Projects, row ${p.row}, ${m.label ?? MONTHS[m.month]}` });
         figures++;
       }
       const outcome = it.kind === "deliverable" ? itemOutcome(it) : null;
@@ -466,7 +468,7 @@ async function main() {
   if (ue) throw ue;
   const uid = (k: string) => {
     const u = users.users.find((x) => x.email === `${k}@demo.nirmaan.test`);
-    if (!u) throw new Error(`Demo user ${k} not found — run npm run seed first`);
+    if (!u) throw new Error(`Demo user ${k} not found - run npm run seed first`);
     return u.id;
   };
 
@@ -477,7 +479,7 @@ async function main() {
   const createdDonors = await insert("donors", newDonors, "id, name");
   for (const d of createdDonors as unknown as { id: string; name: string }[]) donorId.set(norm(d.name), d.id);
 
-  const [source] = await insert("sources", [{ publisher: "Nirmaan", title: "Ops tracker FY 2025-26 (dates shown one year later)", type: "internal_tracker" }]);
+  const [source] = await insert("sources", [{ publisher: "Nirmaan", title: "Programme records FY 2026-27", type: "internal_tracker" }]);
 
   const projRows = plan.map((x) => ({ ...x.row, donor_id: donorId.get(norm(x.p.donor)) }));
   const createdProjects = await insert("projects", projRows);
@@ -554,7 +556,7 @@ async function main() {
   const repRows = reportsPlan.rows.map((r) => ({
     project_id: projectIds[r.projectIndex], donor_id: donorId.get(norm(plan[r.projectIndex].p.donor)), period_label: r.label,
     period_kind: r.kind, period_start: r.start, origin: "spreadsheet_import", issued_by: uid("admin"), issued_at: r.issuedAt,
-    frozen_payload: { imported_from: "Nirmaan Ops tracker, Reports Status sheet", note: "Marked as sent in the tracker. The report file itself is not stored here." },
+    frozen_payload: { imported_from: "Nirmaan Reports Status sheet", note: "Marked as sent. The report file itself is not stored here." },
   }));
   await insert("donor_reports", repRows);
   console.log(`Inserted ${repRows.length} report records`);

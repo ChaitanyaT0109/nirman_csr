@@ -108,7 +108,7 @@ export async function seedFinance(db: SupabaseClient) {
 
   type E = { p: string; cat: string; amt: number; on: number; desc: string; d?: string; by: string };
   const expenses: E[] = [
-    { p: "Youth Skilling", cat: "training", amt: L(6.2), on: -95, desc: "Trainer fees, batches 1–2", by: "ops1" },
+    { p: "Youth Skilling", cat: "training", amt: L(6.2), on: -95, desc: "Trainer fees, batches 1-2", by: "ops1" },
     { p: "Youth Skilling", cat: "materials", amt: L(2.4), on: -80, desc: "Laptops for training lab (refurbished)", by: "ops1" },
     { p: "Youth Skilling", cat: "program_delivery", amt: L(3.1), on: -40, desc: "Placement drive and employer meet", by: "ops1" },
     { p: "Youth Skilling", cat: "travel", amt: L(0.6), on: -20, desc: "Field visits to partner employers", by: "ops1" },

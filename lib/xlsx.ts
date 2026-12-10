@@ -38,7 +38,7 @@ function colName(i: number): string {
   return s;
 }
 
-/** ISO date (YYYY-MM-DD…) → Excel serial day number. */
+/** ISO date (YYYY-MM-DD…) as an Excel serial day number. */
 function excelDate(iso: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return null;

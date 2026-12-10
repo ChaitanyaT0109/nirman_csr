@@ -9,7 +9,7 @@ export interface SourceInfo {
 /** "Follow this figure": every number links to the document and page it came from. */
 export function SourceLink({ source, locator }: { source: SourceInfo | null; locator?: string | null }) {
   if (!source) return null;
-  const label = `${source.publisher} — ${source.title}${locator ? ` · ${locator}` : ""}`;
+  const label = `${source.publisher}: ${source.title}${locator ? ` · ${locator}` : ""}`;
   if (!source.url) return <span className="text-xs text-muted-foreground">{label}</span>;
   return (
     <a

@@ -1,0 +1,15 @@
+# Never upload secrets, Nirmaan's private workbook or local build output to Vercel
+.env
+.env*
+!.env.example
+data/private
+.scratch
+node_modules
+.next
+.git
+coverage
+*.log
+tsconfig.tsbuildinfo
+Dockerfile
+docker-compose.yml
+.dockerignore

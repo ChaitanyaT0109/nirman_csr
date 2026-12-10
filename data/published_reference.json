@@ -1,5 +1,5 @@
 {
-  "title": "Lloyds Hackathon Challenge 1 — Public CSR Progress Data",
+  "title": "Lloyds Hackathon Challenge 1 - Public CSR Progress Data",
   "data_rules": [
     "The observations come from public sources. Review and approval history belongs to the live application.",
     "Dates describe the reported event, snapshot, or reporting period. A YYYY-MM value has month precision.",
@@ -35,7 +35,7 @@
     },
     {
       "id": "lloyds",
-      "name": "Lloyds–Nirmaan vocational training partnership",
+      "name": "Lloyds-Nirmaan vocational training partnership",
       "implementer": "Nirmaan Organization",
       "partners": [
         "Lloyds Bank",

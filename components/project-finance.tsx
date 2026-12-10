@@ -1,4 +1,5 @@
-import { ChevronRight, HandCoins, Landmark, Receipt, Wallet } from "lucide-react";
+import { HandCoins, Landmark, Receipt, Wallet, type LucideIcon } from "lucide-react";
+import { StatCardBody, statCardClass, type StatTone } from "@/components/stat-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DetailPopup } from "@/components/detail-popup";
@@ -17,7 +18,6 @@ import {
   type ExpenseRow,
 } from "@/lib/finance";
 import { EXPENSE_CATEGORIES } from "@/lib/validation";
-import { cn } from "@/lib/utils";
 
 /** A budget revision: raised by Partnerships, decided by the donor by email, recorded here. */
 export interface BudgetChange {
@@ -47,6 +47,7 @@ export function ProjectFinance({
   names,
   canRecordDonation,
   canRecordExpense,
+  notice,
   actions,
 }: {
   projectId: string;
@@ -58,6 +59,9 @@ export function ProjectFinance({
   names: Map<string, string>;
   canRecordDonation: boolean;
   canRecordExpense: boolean;
+  /** Shown above everything, e.g. a budget change waiting for the donor */
+  notice?: React.ReactNode;
+  /** Extra buttons next to the money actions, e.g. Change budget */
   actions?: React.ReactNode;
 }) {
   const money = projectMoney(budget, commitments, donations, expenses);
@@ -73,15 +77,24 @@ export function ProjectFinance({
 
   return (
     <section className="space-y-4" aria-label="Money">
-      <div className="flex flex-wrap justify-end gap-2">
-        {actions}
-        {canRecordDonation && <RecordDonationDialog projectId={projectId} donors={options} />}
-        {canRecordExpense && <RecordExpenseDialog projectId={projectId} donors={options} />}
-        {canRecordDonation && <RequestDonationDialog projectId={projectId} donors={options} />}
-      </div>
+      {notice}
 
-      <Card className="gap-3 py-4">
-        <CardContent className="space-y-3 px-4">
+      <Card className="gap-4 py-5">
+        <CardContent className="space-y-4 px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold">Fund utilisation</h2>
+              <p className="text-xs text-muted-foreground">Spending against the approved budget</p>
+            </div>
+            {(canRecordDonation || canRecordExpense || actions) && (
+              <div className="flex flex-wrap gap-2">
+                {canRecordDonation && <RecordDonationDialog projectId={projectId} donors={options} />}
+                {canRecordExpense && <RecordExpenseDialog projectId={projectId} donors={options} />}
+                {canRecordDonation && <RequestDonationDialog projectId={projectId} donors={options} />}
+                {actions}
+              </div>
+            )}
+          </div>
           <UtilisationBar money={money} />
           <MoneyFlags money={money} />
         </CardContent>
@@ -244,7 +257,7 @@ export function ProjectFinance({
                         {d.spent ? ` · ${formatINR(d.spent)} spent from their funds` : ""}
                       </span>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{d.committed ? formatINR(d.committed) : "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{d.committed ? formatINR(d.committed) : "-"}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatINR(d.received)}
                       {d.outstanding > 0 && <span className="block text-xs text-muted-foreground">{formatINR(d.outstanding)} due</span>}
@@ -278,7 +291,7 @@ export function ProjectFinance({
  * attaches the click handler on the client); otherwise a plain card.
  */
 function MoneyCard({
-  icon: Icon,
+  icon,
   label,
   value,
   hint,
@@ -286,43 +299,17 @@ function MoneyCard({
   button: clickable = false,
   ...props
 }: {
-  icon: typeof Wallet;
+  icon: LucideIcon;
   label: string;
   value: string;
   hint?: string;
-  tone?: "warn" | "bad";
+  tone?: StatTone;
   button?: boolean;
 } & React.ComponentProps<"button">) {
-  const body = (
-    <>
-      <span className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <Icon className="size-4" aria-hidden /> {label}
-        </span>
-        {clickable && <ChevronRight className="size-4" aria-hidden />}
-      </span>
-      <span className="mt-2 block text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-xl">{value}</span>
-      {hint && (
-        <span
-          className={cn(
-            "mt-0.5 block text-xs text-muted-foreground",
-            tone === "bad" && "text-status-delayed",
-            tone === "warn" && "text-status-at-risk",
-          )}
-        >
-          {hint}
-        </span>
-      )}
-    </>
-  );
-  const cls = "block min-w-0 rounded-xl border bg-card p-4 text-left shadow-xs";
-  if (!clickable) return <div className={cls}>{body}</div>;
+  const body = <StatCardBody icon={icon} label={label} value={value} hint={hint} tone={tone} clickable={clickable} />;
+  if (!clickable) return <div className={statCardClass(false)}>{body}</div>;
   return (
-    <button
-      type="button"
-      {...props}
-      className={cn(cls, "transition-all hover:border-primary/40 hover:shadow-md focus-visible:border-ring focus-visible:outline-none")}
-    >
+    <button type="button" {...props} className={statCardClass(true)}>
       {body}
     </button>
   );
@@ -336,7 +323,8 @@ export function BudgetChangeList({ changes, names }: { changes: BudgetChange[]; 
         <li key={c.id} className="space-y-1.5 rounded-lg border p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium tabular-nums">
-              {formatINR(c.old_budget_inr)} → {formatINR(c.new_budget_inr)}
+              <span className="font-normal text-muted-foreground">From</span> {formatINR(c.old_budget_inr)}{" "}
+              <span className="font-normal text-muted-foreground">to</span> {formatINR(c.new_budget_inr)}
             </span>
             <ChangeStateBadge status={c.status} waiting="Waiting for donor" />
           </div>
@@ -382,7 +370,7 @@ export function DonorProjectMoney({
   const b = toNum(budget);
   const share = b > 0 && committed > 0 ? Math.min(committed / b, 1) : null;
   const items: { label: string; value: string; hint?: string }[] = [
-    { label: "Committed", value: committed ? formatINR(committed) : "—", hint: share ? `≈ ${Math.round(share * 100)}% of the budget` : undefined },
+    { label: "Committed", value: committed ? formatINR(committed) : "-", hint: share ? `≈ ${Math.round(share * 100)}% of the budget` : undefined },
     { label: "Contributed", value: formatINR(received) },
     projectTotal !== null
       ? {

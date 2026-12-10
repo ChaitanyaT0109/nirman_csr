@@ -7,11 +7,11 @@
  * Needs in .env.local: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DEMO_PASSWORD.
  *
  * Two kinds of data:
- *  1. PUBLISHED REFERENCE — real, cited public figures (teammate's verified dataset,
+ *  1. PUBLISHED REFERENCE - real, cited public figures (teammate's verified dataset,
  *     data/published_reference.json), incl. the Lloyds × Nirmaan Tolichowki centre.
  *     Read-only projects; every figure keeps its source + page ("Follow this figure").
- *  2. LIVE DEMO — fictional donors/projects/people used to show the workflow
- *     (submit → approve → status → donor edition). No personal data, no Aadhaar.
+ *  2. LIVE DEMO - fictional donors/projects/people used to show the workflow
+ *     (submit, approve, status, donor edition). No personal data, no Aadhaar.
  * Dates are relative to today so the demo always shows delayed / at-risk / pending cases.
  */
 import { readFileSync } from "node:fs";
@@ -36,7 +36,7 @@ if (!demoPassword || demoPassword.length < 12) {
   process.exit(1);
 }
 
-// Service-role client bypasses RLS. Script use ONLY — never ship this key to the browser.
+// Service-role client bypasses RLS. Script use ONLY - never ship this key to the browser.
 const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
 type Row = Record<string, unknown>;
@@ -148,7 +148,7 @@ async function main() {
     const hasTarget = o.target != null || qualifiedTarget != null;
     const [milestone] = await insert("milestones", [{
       project_id: projectId,
-      title: o.scope ? `${o.metric} — ${o.scope}` : o.metric,
+      title: o.scope ? `${o.metric} - ${o.scope}` : o.metric,
       metric_id: metricKey[mk],
       target_value: o.target,
       target_text: qualifiedTarget,
@@ -182,14 +182,14 @@ async function main() {
   await db.from("profiles").update({ donor_id: northwind.id }).eq("id", uid.donor);
 
   const projects = await insert("projects", [
-    { donor_id: northwind.id, program: "Youth Employment", title: "Youth Skilling & Placement — Gachibowli", location: "Hyderabad, Telangana", budget_inr: 4000000, start_date: day(-120), end_date: day(240) },
-    { donor_id: acme.id, program: "School Transformation", title: "Digital Classrooms — Ranga Reddy Schools", location: "Ranga Reddy, Telangana", budget_inr: 5500000, start_date: day(-200), end_date: day(165) },
-    { donor_id: bluefield.id, program: "Environment", title: "Lake Restoration — Phase 1", location: "Hyderabad, Telangana", budget_inr: 1800000, start_date: day(-60), end_date: day(120) },
-    { donor_id: northwind.id, program: "Education", title: "Digital Labs & Coding — Visakhapatnam", location: "Visakhapatnam, Andhra Pradesh", budget_inr: 2500000, start_date: day(-90), end_date: day(180) },
+    { donor_id: northwind.id, program: "Youth Employment", title: "Youth Skilling & Placement - Gachibowli", location: "Hyderabad, Telangana", budget_inr: 4000000, start_date: day(-120), end_date: day(240) },
+    { donor_id: acme.id, program: "School Transformation", title: "Digital Classrooms - Ranga Reddy Schools", location: "Ranga Reddy, Telangana", budget_inr: 5500000, start_date: day(-200), end_date: day(165) },
+    { donor_id: bluefield.id, program: "Environment", title: "Lake Restoration - Phase 1", location: "Hyderabad, Telangana", budget_inr: 1800000, start_date: day(-60), end_date: day(120) },
+    { donor_id: northwind.id, program: "Education", title: "Digital Labs & Coding - Visakhapatnam", location: "Visakhapatnam, Andhra Pradesh", budget_inr: 2500000, start_date: day(-90), end_date: day(180) },
     { donor_id: sunrise.id, program: "Economic Empowerment", title: "Women in Tech Fellowship", location: "Hyderabad, Telangana", budget_inr: 3000000, start_date: day(-45), end_date: day(180) },
-    { donor_id: riverstone.id, program: "Rural Development", title: "Village Adoption — Adilabad Cluster", location: "Adilabad, Telangana", budget_inr: 6000000, start_date: day(-150), end_date: day(215) },
+    { donor_id: riverstone.id, program: "Rural Development", title: "Village Adoption - Adilabad Cluster", location: "Adilabad, Telangana", budget_inr: 6000000, start_date: day(-150), end_date: day(215) },
     { donor_id: acme.id, program: "Economic Empowerment", title: "PwD Skilling Programme", location: "Pune, Maharashtra", budget_inr: 2200000, start_date: day(-20), end_date: day(300) },
-    { donor_id: bluefield.id, program: "Education", title: "Coding for Girls — Cohort 3", location: "Bengaluru, Karnataka", budget_inr: 1500000, start_date: day(-300), end_date: day(-5) },
+    { donor_id: bluefield.id, program: "Education", title: "Coding for Girls - Cohort 3", location: "Bengaluru, Karnataka", budget_inr: 1500000, start_date: day(-300), end_date: day(-5) },
   ]);
   const [pYouth, pSchool, pLake, pLabs, pWomen, pVillage, pPwd, pGirls] = projects;
 
@@ -237,12 +237,12 @@ async function main() {
 
   // Expected status today is noted on each line (see milestone_status view).
   const milestones = await insert("milestones", [
-    { project_id: pYouth.id, title: "Batch 1 — 120 youth trained", start_date: day(-120), due_date: day(-30), metric_id: m[0], target_value: 120 },                                   // complete
-    { project_id: pYouth.id, title: "Batch 2 — 120 youth trained", start_date: day(-30), due_date: day(5), metric_id: m[0], target_value: 120, tranche_id: tranches[1].id },           // AT RISK → on track after approving the pending update
-    { project_id: pYouth.id, title: "Batch 1 — 80 placements", start_date: day(-30), due_date: day(60), metric_id: m[1], target_value: 80 },                                           // on track
+    { project_id: pYouth.id, title: "Batch 1 - 120 youth trained", start_date: day(-120), due_date: day(-30), metric_id: m[0], target_value: 120 },                                   // complete
+    { project_id: pYouth.id, title: "Batch 2 - 120 youth trained", start_date: day(-30), due_date: day(5), metric_id: m[0], target_value: 120, tranche_id: tranches[1].id },           // AT RISK to on track after approving the pending update
+    { project_id: pYouth.id, title: "Batch 1 - 80 placements", start_date: day(-30), due_date: day(60), metric_id: m[1], target_value: 80 },                                           // on track
     { project_id: pSchool.id, title: "Digital labs live in 10 schools", start_date: day(-200), due_date: day(-10), metric_id: m[2], target_value: 10 },                                // DELAYED (past due)
     { project_id: pSchool.id, title: "3,000 students reached", start_date: day(-200), due_date: day(100), metric_id: m[3], target_value: 3000 },                                       // at risk
-    { project_id: pLake.id, title: "Phase 1 clean-up — 5,000 kg", start_date: day(-60), due_date: day(30), metric_id: m[4], target_value: 5000 },                                      // on track
+    { project_id: pLake.id, title: "Phase 1 clean-up - 5,000 kg", start_date: day(-60), due_date: day(30), metric_id: m[4], target_value: 5000 },                                      // on track
     { project_id: pLabs.id, title: "400 students trained in coding", start_date: day(-90), due_date: day(90), metric_id: m[5], target_value: 400 },                                    // DELAYED (far behind)
     { project_id: pWomen.id, title: "200 women enrolled", start_date: day(-45), due_date: day(45), metric_id: m[6], target_value: 200 },                                               // on track (+pending)
     { project_id: pVillage.id, title: "700 households reached", start_date: day(-150), due_date: day(60), metric_id: m[7], target_value: 700 },                                        // on track
@@ -255,7 +255,7 @@ async function main() {
   await insert("activities", [
     { milestone_id: ms[1], title: "Batch 2 orientation", activity_date: day(-28), location: "Gachibowli centre" },
     { milestone_id: ms[1], title: "Module 2: workplace communication", activity_date: day(-10), location: "Gachibowli centre" },
-    { milestone_id: ms[3], title: "Lab hardware installation — 3 schools", activity_date: day(-40), location: "Ranga Reddy" },
+    { milestone_id: ms[3], title: "Lab hardware installation - 3 schools", activity_date: day(-40), location: "Ranga Reddy" },
     { milestone_id: ms[5], title: "Volunteer clean-up drive", activity_date: day(-7), location: "Lake shore, west bank" },
     { milestone_id: ms[8], title: "Household survey round 2", activity_date: day(-15), location: "Adilabad cluster" },
   ]);
@@ -284,8 +284,8 @@ async function main() {
     ok(3, 2, "ops2", 30, "Labs live in 2 more schools; 4 pending hardware delivery."),
     ok(4, 900, "ops2", 60, "Term 1 sessions reached 900 students."),
     ok(4, 600, "ops2", 15, "Term 2 sessions reached 600 more students."),
-    ok(5, 2100, "ops3", 40, "Clean-up drives 1–3."),
-    ok(5, 1700, "ops3", 7, "Clean-up drives 4–5 with 60 corporate volunteers."),
+    ok(5, 2100, "ops3", 40, "Clean-up drives 1-3."),
+    ok(5, 1700, "ops3", 7, "Clean-up drives 4-5 with 60 corporate volunteers."),
     ok(6, 50, "ops1", 30, "First coding cohort of 50 students started."),
     ok(7, 110, "ops2", 10, "110 women enrolled after two outreach camps."),
     pending(7, 25, "ops2", 2, "25 more enrolments from the college outreach camp."),

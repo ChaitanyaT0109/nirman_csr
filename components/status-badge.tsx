@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { statusMeta, type MilestoneStatus } from "@/lib/status";
 import { PROJECT_STATUS, type ProjectStatus } from "@/lib/validation";
 
-/** One icon per meaning, used everywhere (with colour and a word — never colour alone). */
+/** One icon per meaning, used everywhere (with colour and a word, never colour alone). */
 export const STATUS_ICONS: Record<MilestoneStatus, typeof CircleCheck> = {
   delayed: OctagonAlert,
   at_risk: CircleAlert,

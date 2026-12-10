@@ -109,7 +109,7 @@ export default async function ApprovalsPage() {
                 {hasFigure && m?.target_value != null && (
                   <p className="rounded-md bg-muted p-2 text-sm">
                     If approved: {formatNumber((m.approved_actual ?? 0) + value)} of {formatNumber(m.target_value)}{" "}
-                    {m.metric_unit} <span className="text-muted-foreground">({formatPct(m.progress ?? 0)} → {formatPct(after)})</span>
+                    {m.metric_unit} <span className="text-muted-foreground">(from {formatPct(m.progress ?? 0)} to {formatPct(after)})</span>
                   </p>
                 )}
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

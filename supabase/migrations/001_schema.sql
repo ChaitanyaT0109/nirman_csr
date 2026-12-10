@@ -1,13 +1,13 @@
 -- =====================================================================
--- Nirmaan CSR Tracker — schema, row-level security, audit, status view
--- Run once in the Supabase SQL editor (Dashboard → SQL → New query → paste → Run).
+-- Nirmaan CSR Tracker - schema, row-level security, audit, status view
+-- Run once in the Supabase SQL editor (Dashboard > SQL > New query, paste, then Run).
 --
 -- Design rules
 --   * Every table has RLS on; access is decided in the database.
 --   * Roles are PER PROJECT (project_members.role):
---       operations   – submits progress on that project
---       partnerships – manages milestones, approves updates, issues donor editions
---       donor_reader – read-only: approved figures + issued editions of that project
+--       operations   - submits progress on that project
+--       partnerships - manages milestones, approves updates, issues donor editions
+--       donor_reader - read-only: approved figures + issued editions of that project
 --     profiles.is_admin sees and manages everything.
 --   * No beneficiary personal data. Track counts, not people. No Aadhaar.
 --   * Live progress updates are INCREMENTAL ("45 trained this batch");
@@ -437,7 +437,7 @@ create policy audit_select on public.audit_log for select to authenticated
 
 -- ---------------------------------------------------------------------
 -- Milestone status view (security_invoker => the caller's RLS applies)
--- Mirrors lib/status.ts — keep the two in sync.
+-- Mirrors lib/status.ts - keep the two in sync.
 -- ---------------------------------------------------------------------
 create or replace view public.milestone_status
 with (security_invoker = true) as

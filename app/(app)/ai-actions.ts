@@ -59,6 +59,7 @@ export async function draftEditionIntro(projectId: string, donorId: string, peri
       "Write every number as digits. Mention what is on track and, honestly, what is delayed or at risk. " +
       "Mention a date only where it matters (for example a missed due date), never list every update's date. " +
       "3 to 5 sentences, plain English, no headings, no bullet points, no greeting line and no sign-off. " +
+      "Use plain punctuation: commas and full stops, never long dashes or arrows. " +
       'Return {"text": "..."}.',
     user: facts,
     schema: z.object({ text: z.string().trim().min(20).max(1500) }),

@@ -255,7 +255,7 @@ function DecideChangeForm({ projectId, request, close }: { projectId: string; re
         label={budget ? "Email subject or reference" : "Donor email (optional)"}
         required={budget}
         error={errors.donor_ref}
-        placeholder="e.g. RE: Budget revision — Digital Classrooms"
+        placeholder="e.g. RE: Budget revision for Digital Classrooms"
         hint={budget ? undefined : "Only if this changes what the donor agreed."}
       />
       <TextAreaField
@@ -339,7 +339,7 @@ const RAG_OPTIONS: { value: "green" | "amber" | "red" | ""; status: MilestoneSta
   { value: "", status: "no_data", label: "No status" },
 ];
 
-/** Partnerships: set the project status (the Ops tracker's Red/Amber/Green) with a reason. */
+/** Partnerships: set the project status (Red / Amber / Green) with a reason. */
 export function SetStatusDialog({ projectId, rag, reason }: { projectId: string; rag: string | null; reason: string | null }) {
   return (
     <FormDialog

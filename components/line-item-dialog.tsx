@@ -74,7 +74,7 @@ function LineItemForm({
         label="Line item (as in the MoU)"
         required
         defaultValue={item?.title ?? ""}
-        placeholder="e.g. Batch 2 — 120 youth trained"
+        placeholder="e.g. Batch 2: 120 youth trained"
         error={errors.title}
       />
 

@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import type { Supabase } from "@/components/project/types";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, plainText } from "@/lib/format";
 import { ENTITY, ENTITY_PLURAL, fieldsOf, VERB, type HistoryRow } from "@/lib/history";
 
 
@@ -39,7 +39,7 @@ export async function HistoryTab({ supabase, projectId }: { supabase: Supabase; 
                   </summary>
                   <ul className="mt-2 space-y-1 border-l pl-4 text-xs text-muted-foreground">
                     {run.map((x, i) => (
-                      <li key={i}>{x.entity_label || "—"}</li>
+                      <li key={i}>{x.entity_label ? plainText(x.entity_label) : "-"}</li>
                     ))}
                   </ul>
                 </details>
@@ -52,7 +52,7 @@ export async function HistoryTab({ supabase, projectId }: { supabase: Supabase; 
               <li key={`${key}-${i}`} className="space-y-1.5 px-4 py-3 text-sm sm:px-5">
                 <Line actor={x.actor} at={x.changed_at}>
                   {VERB[x.action]} {ENTITY[x.entity] ?? x.entity}
-                  {x.entity_label ? <span className="font-medium"> “{x.entity_label}”</span> : null}
+                  {x.entity_label ? <span className="font-medium"> “{plainText(x.entity_label)}”</span> : null}
                 </Line>
                 {fields.length > 0 && (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
@@ -60,13 +60,7 @@ export async function HistoryTab({ supabase, projectId }: { supabase: Supabase; 
                       <div key={f.key} className="contents">
                         <dt className="text-muted-foreground">{f.label}</dt>
                         <dd className="min-w-0 break-words">
-                          {f.from !== undefined ? (
-                            <>
-                              <span className="text-muted-foreground line-through decoration-muted-foreground/50">{f.from}</span> → {f.to}
-                            </>
-                          ) : (
-                            f.to
-                          )}
+                          <FieldChange from={f.from} to={f.to} />
                         </dd>
                       </div>
                     ))}
@@ -91,5 +85,20 @@ function Line({ actor, at, children }: { actor: string; at: string; children: Re
         {formatDateTime(at)}
       </time>
     </p>
+  );
+}
+
+/** One changed field: the old value struck through, then the new one. Shown in plain punctuation;
+ *  the exact recorded values stay in the audit log and the Excel audit trail. */
+function FieldChange({ from, to }: { from?: string; to: string }) {
+  const after = plainText(to);
+  if (from === undefined || from === "-") return <span className="font-medium">{after}</span>;
+  const before = plainText(from);
+  if (before === after) return <span className="text-muted-foreground">Punctuation tidied: {after}</span>;
+  return (
+    <>
+      <span className="text-muted-foreground line-through decoration-muted-foreground/50">{before}</span>{" "}
+      <span className="text-muted-foreground">to</span> <span className="font-medium">{after}</span>
+    </>
   );
 }

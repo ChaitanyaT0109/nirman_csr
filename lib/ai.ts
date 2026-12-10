@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { plainText } from "@/lib/format";
 
 /**
  * Optional AI helpers on any OpenAI-compatible chat API (Groq, Gemini's OpenAI endpoint,
@@ -95,7 +96,7 @@ export async function aiJson<T>(opts: { userId: string; system: string; user: st
   } catch {
     return { ok: false, message: "The AI reply wasn't in the expected format. Try again." };
   }
-  const checked = opts.schema.safeParse(parsed);
+  const checked = opts.schema.safeParse(plainStrings(parsed));
   if (!checked.success) return { ok: false, message: "The AI reply didn't fit this form. Try rewording." };
   return { ok: true, data: checked.data };
 }
@@ -103,4 +104,12 @@ export async function aiJson<T>(opts: { userId: string; system: string; user: st
 /** Numbers in a text (ignoring Indian digit grouping), for checking AI drafts against the source facts. */
 export function numbersIn(text: string): string[] {
   return (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, "").replace(/\.0+$/, "")).filter((n) => n.length > 0);
+}
+
+/** Models like long dashes and arrows; the app writes plain hyphens and "to". Applied to every string in a reply. */
+function plainStrings(v: unknown): unknown {
+  if (typeof v === "string") return plainText(v);
+  if (Array.isArray(v)) return v.map(plainStrings);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainStrings(x)]));
+  return v;
 }

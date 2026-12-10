@@ -98,7 +98,7 @@ export default async function NewEditionPage({ searchParams }: { searchParams: P
           {nothingApproved && (
             <p role="alert" className="flex items-start gap-2 text-status-at-risk">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-              Nothing has been approved on this project yet, so every milestone would show “—”. Approve field updates first.
+              Nothing has been approved on this project yet, so the report would show no progress. Approve field updates first.
             </p>
           )}
           {previous && (

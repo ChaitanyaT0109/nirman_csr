@@ -61,7 +61,7 @@ interface PendingChange {
 const ORIGIN_LABEL = {
   live_entry: "In app",
   public_import: "Published reference",
-  spreadsheet_import: "Ops tracker",
+  spreadsheet_import: "Imported",
 } as const;
 
 const REPORTED: Record<NonNullable<UpdateRow["reported_status"]>, MilestoneStatus> = {
@@ -73,7 +73,7 @@ const REPORTED: Record<NonNullable<UpdateRow["reported_status"]>, MilestoneStatu
 
 const MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
 
-/** Indian financial year (April–March) that contains a date, as its starting year. */
+/** Indian financial year (April to March) that contains a date, as its starting year. */
 function fyOf(d: string) {
   const [y, m] = d.split("-").map(Number);
   return m >= 4 ? y : y - 1;
@@ -91,7 +91,7 @@ function todayIST() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 
-/** Line items: a list (click one for its full history) or a month-by-month grid like the Ops tracker. */
+/** Line items: a list (click one for its full history) or a month-by-month grid like Nirmaan's monthly sheet. */
 export async function ItemsTab({
   supabase,
   project,
@@ -501,7 +501,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Line items × months (April–March), each cell the month's approved status and note, like the Ops sheet. */
+/** Line items × months (April to March), each cell the month's approved status and note. */
 function MonthlyGrid({
   projectId,
   items,
@@ -614,7 +614,7 @@ function MonthlyGrid({
                           </div>
                         ) : (
                           <span className="text-xs text-muted-foreground/60" aria-label="No update">
-                            —
+                            -
                           </span>
                         )}
                       </td>

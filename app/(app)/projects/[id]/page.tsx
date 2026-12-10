@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, FileText, Mail, Pencil, Plus } from "lucide-react";
+import { ChevronLeft, FileText, Hourglass, Mail, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProjectStatusBadge, ReferenceBadge, StatusBadge } from "@/components/status-badge";
 import { DonorContribution, ProjectFinance, type BudgetChange } from "@/components/project-finance";
@@ -14,7 +14,7 @@ import { HistoryTab } from "@/components/project/history-tab";
 import { DownloadButton } from "@/components/download-button";
 import { PROJECT_FIELDS, placeOf, type ProjectInfo } from "@/components/project/types";
 import { namesFor, projectSpending } from "@/lib/queries";
-import { formatINR } from "@/lib/format";
+import { formatDate, formatINR } from "@/lib/format";
 import { mailtoLink } from "@/lib/file-type";
 import { budgetEmail } from "@/lib/workflow";
 import type { CommitmentRow, DonationRow, ExpenseRow } from "@/lib/finance";
@@ -166,13 +166,23 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           names={names}
           canRecordDonation={isStaff}
           canRecordExpense={isInternal}
-          actions={
-            isStaff && project.budget_inr != null && live ? (
-              open ? (
-                <>
-                  <span className="self-center rounded-full bg-status-at-risk/10 px-2.5 py-1 text-xs font-medium text-status-at-risk">
-                    Budget {formatINR(open.old_budget_inr)} → {formatINR(open.new_budget_inr)} waiting for the donor
+          notice={
+            isStaff && open && live ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-status-at-risk/30 bg-status-at-risk/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-status-at-risk/15 text-status-at-risk">
+                    <Hourglass className="size-4" aria-hidden />
                   </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">Budget change waiting for the donor</p>
+                    <p className="text-sm text-muted-foreground">
+                      From <span className="tabular-nums">{formatINR(open.old_budget_inr)}</span> to{" "}
+                      <span className="font-medium text-foreground tabular-nums">{formatINR(open.new_budget_inr)}</span> · asked on{" "}
+                      {formatDate(open.raised_at)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
                   <Button asChild variant="outline" size="sm">
                     <a
                       href={mailtoLink({
@@ -198,18 +208,21 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                       id: open.id,
                       kind: "budget",
                       title: project.title,
-                      lines: [`Budget ${formatINR(open.old_budget_inr)} → ${formatINR(open.new_budget_inr)}`],
+                      lines: [`Budget changes from ${formatINR(open.old_budget_inr)} to ${formatINR(open.new_budget_inr)}`],
                       reason: open.reason,
                     }}
                   />
-                </>
-              ) : (
-                <BudgetChangeDialog
-                  projectId={id}
-                  budget={Number(project.budget_inr)}
-                  committed={commitments.reduce((n, c) => n + Number(c.committed_inr ?? 0), 0)}
-                />
-              )
+                </div>
+              </div>
+            ) : undefined
+          }
+          actions={
+            isStaff && project.budget_inr != null && live && !open ? (
+              <BudgetChangeDialog
+                projectId={id}
+                budget={Number(project.budget_inr)}
+                committed={commitments.reduce((n, c) => n + Number(c.committed_inr ?? 0), 0)}
+              />
             ) : undefined
           }
         />

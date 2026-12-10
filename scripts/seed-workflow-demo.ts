@@ -5,7 +5,7 @@
  *   - PwD Skilling: draft line items sent to Ops for a feasibility check
  *   - Village Adoption: Ops proposed a new due date (waiting for Partnerships)
  *   - Digital Classrooms: budget over-run, revision emailed to the donor (waiting for their reply)
- *   - Coding for Girls: completed → archived
+ *   - Coding for Girls: completed, so archived
  *   - Three planned expansions, part-funded, open to co-funders (donor "Funding" page)
  *
  *   npm run seed:workflow
@@ -50,7 +50,7 @@ async function main() {
     return p as { id: string; title: string; budget_inr: number | null };
   };
   const labs = byTitle("Digital Labs & Coding"), classrooms = byTitle("Digital Classrooms"), village = byTitle("Village Adoption"),
-    pwd = byTitle("PwD Skilling"), girls = byTitle("Coding for Girls"), youth = byTitle("Youth Skilling"), lake = byTitle("Lake Restoration — Phase 1"),
+    pwd = byTitle("PwD Skilling"), girls = byTitle("Coding for Girls"), youth = byTitle("Youth Skilling"), lake = byTitle("Lake Restoration - Phase 1"),
     women = byTitle("Women in Tech Fellowship");
 
   const { data: users } = await admin.auth.admin.listUsers({ perPage: 1000 });
@@ -133,7 +133,7 @@ async function main() {
     summary: "Northwind acknowledged the November report", body: "Asked to see the student projects at the January visit.",
   }).select("id"), "log ack");
 
-  // 6. Coding for Girls: completed → archived -------------------------------------------------------
+  // 6. Coding for Girls: completed, so archived -------------------------------------------------------
   must(await admin.from("projects").update({ status: "completed" }).eq("id", girls.id).select("id"), "archive");
 
   console.log("Added: RAG + facts on 8 projects, 6 Digital Labs deliverables with notes, a feasibility check (PwD),");
@@ -146,11 +146,11 @@ async function addFundingProjects(uid: (k: string) => string) {
   const donors = must(await admin.from("donors").select("id, name"), "donors");
   const donor = (name: string) => donors.find((d) => d.name === name)!.id as string;
   const planned = [
-    { title: "Digital Labs & Coding — 5 more schools, Visakhapatnam", program: "Digital Labs & Coding", vertical: "holistic_education", lead: "Northwind Bank CSR", committed: 1_500_000, budget: 4_000_000,
+    { title: "Digital Labs & Coding - 5 more schools, Visakhapatnam", program: "Digital Labs & Coding", vertical: "holistic_education", lead: "Northwind Bank CSR", committed: 1_500_000, budget: 4_000_000,
       district: "Visakhapatnam", state: "Andhra Pradesh", beneficiaries: 1800, start: 60, end: 425, ops: "ops1" },
-    { title: "Women in Fintech — Warangal", program: "Women in Fintech", vertical: "economic_empowerment", lead: "Sunrise Pharma Trust", committed: 1_000_000, budget: 2_800_000,
+    { title: "Women in Fintech - Warangal", program: "Women in Fintech", vertical: "economic_empowerment", lead: "Sunrise Pharma Trust", committed: 1_000_000, budget: 2_800_000,
       district: "Warangal", state: "Telangana", beneficiaries: 250, start: 45, end: 410, ops: "ops2" },
-    { title: "Lake Restoration — Phase 2, Ameenpur", program: "Lake Cleaning & Restoration", vertical: "environment_sustainability", lead: "Bluefield Software CSR", committed: 500_000, budget: 2_000_000,
+    { title: "Lake Restoration - Phase 2, Ameenpur", program: "Lake Cleaning & Restoration", vertical: "environment_sustainability", lead: "Bluefield Software CSR", committed: 500_000, budget: 2_000_000,
       district: "Sangareddy", state: "Telangana", beneficiaries: 6000, start: 90, end: 330, ops: "ops3" },
   ];
   const { data: existing } = await admin.from("projects").select("title").in("title", planned.map((x) => x.title));

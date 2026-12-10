@@ -164,7 +164,7 @@ const statusSchema = z
     path: ["rag_reason"],
   });
 
-/** Partnerships: set the project's status (Red / Amber / Green in the Ops tracker) and why. */
+/** Partnerships: set the project's status (Red / Amber / Green) and why. */
 export async function setProjectStatus(formData: FormData): Promise<ActionResult> {
   const parsed = statusSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrors(parsed.error) };

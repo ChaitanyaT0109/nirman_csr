@@ -23,7 +23,7 @@ import {
 import { Card } from "@/components/ui/card";
 import type { Supabase } from "@/components/project/types";
 import { namesFor } from "@/lib/queries";
-import { formatDate } from "@/lib/format";
+import { formatDate, plainText } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const LOG_KINDS: Record<string, { label: string; icon: LucideIcon; manual?: boolean }> = {
@@ -146,10 +146,10 @@ export async function LogTab({
                       </span>
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                          <span className="font-medium">{r.summary}</span>
+                          <span className="font-medium">{plainText(r.summary)}</span>
                           <span className="text-xs whitespace-nowrap text-muted-foreground">{formatDate(r.occurred_on)}</span>
                         </p>
-                        {r.body && <p className="text-sm whitespace-pre-line text-muted-foreground">{r.body}</p>}
+                        {r.body && <p className="text-sm whitespace-pre-line text-muted-foreground">{plainText(r.body)}</p>}
                         <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <span>
                             {k.label}

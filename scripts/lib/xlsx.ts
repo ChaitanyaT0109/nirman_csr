@@ -1,6 +1,6 @@
 /**
  * Minimal, dependency-free .xlsx reader for one-off import scripts.
- * Reads cell values (shared strings, inline strings, numbers) — no formulas, styles or dates
+ * Reads cell values (shared strings, inline strings, numbers) - no formulas, styles or dates
  * (Excel dates arrive as serial numbers; see excelDate()). Good enough for Google Sheets exports.
  */
 import { readFileSync } from "node:fs";
@@ -86,7 +86,7 @@ export function readXlsx(path: string): Map<string, Sheet> {
   return sheets;
 }
 
-/** Excel serial day number → ISO date (1900 date system, as Google Sheets exports). */
+/** Excel serial day number to ISO date (1900 date system, as Google Sheets exports). */
 export function excelDate(serial: number): string | null {
   if (!Number.isFinite(serial) || serial < 20_000 || serial > 80_000) return null;
   return new Date(Math.round((serial - 25_569) * 86_400_000)).toISOString().slice(0, 10);

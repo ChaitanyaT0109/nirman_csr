@@ -36,7 +36,7 @@ export const lineItemSchema = z
   .object({
     projectId: z.string().uuid(),
     milestoneId: z.union([z.string().uuid(), z.literal("")]),
-    title: z.string().trim().min(3, "Name the line item, e.g. Batch 2 — 120 youth trained").max(200, "Keep the name under 200 characters"),
+    title: z.string().trim().min(3, "Name the line item, e.g. Batch 2: 120 youth trained").max(200, "Keep the name under 200 characters"),
     kind: z.enum(["number", "deliverable"], { message: "Choose what kind of line item this is" }),
     metricId: z.string(),
     metricName: z.string().trim().max(80, "Keep the measure under 80 characters"),

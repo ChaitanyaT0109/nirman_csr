@@ -54,7 +54,7 @@ export function ImportWizard({ people }: { people: Person[] }) {
   async function onFile(file: File | undefined) {
     if (!file) return;
     if (/\.xlsx?$/i.test(file.name)) {
-      toast.error("Excel files: use File → Save As → CSV, then upload the .csv.");
+      toast.error("Excel files: save a copy as CSV first (File, then Save As), then upload the .csv.");
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
@@ -249,17 +249,17 @@ export function ImportWizard({ people }: { people: Person[] }) {
                       <TableRow key={line} className={cn(bad && "bg-status-delayed/5")}>
                         <TableCell className="align-top text-xs text-muted-foreground">{line}</TableCell>
                         <TableCell className="align-top whitespace-normal">
-                          <span className="font-medium">{row?.project ?? rec.project ?? rec.project_name ?? "—"}</span>
+                          <span className="font-medium">{row?.project ?? rec.project ?? rec.project_name ?? "-"}</span>
                           <span className="block text-xs text-muted-foreground">{row?.donor ?? rec.donor ?? rec.partners ?? ""}</span>
                         </TableCell>
-                        <TableCell className="align-top whitespace-normal">{row?.milestone ?? rec.milestone ?? rec.metric ?? rec.indicator ?? "—"}</TableCell>
+                        <TableCell className="align-top whitespace-normal">{row?.milestone ?? rec.milestone ?? rec.metric ?? rec.indicator ?? "-"}</TableCell>
                         <TableCell className="align-top tabular-nums">
-                          {row ? (row.target_value !== null ? formatNumber(row.target_value) : row.target_text ?? "—") : rec.target || "—"}
+                          {row ? (row.target_value !== null ? formatNumber(row.target_value) : row.target_text ?? "-") : rec.target || "-"}
                         </TableCell>
                         <TableCell className="align-top tabular-nums">
-                          {row ? (row.actual_value !== null ? formatNumber(row.actual_value) : row.actual_text ?? "—") : rec.actual || "—"}
+                          {row ? (row.actual_value !== null ? formatNumber(row.actual_value) : row.actual_text ?? "-") : rec.actual || "-"}
                         </TableCell>
-                        <TableCell className="align-top text-xs">{row?.due_date ?? row?.period ?? "—"}</TableCell>
+                        <TableCell className="align-top text-xs">{row?.due_date ?? row?.period ?? "-"}</TableCell>
                         <TableCell className="align-top text-xs whitespace-normal">
                           {rowIssues.length === 0 ? (
                             <span className="text-status-on-track">OK{row?.source ? " · has source" : ""}</span>
@@ -318,7 +318,7 @@ export function ImportWizard({ people }: { people: Person[] }) {
                   </p>
                 ))}
                 <Link href="/dashboard" className="inline-block font-medium text-primary hover:underline">
-                  Open the dashboard →
+                  Open the dashboard
                 </Link>
               </div>
             )}

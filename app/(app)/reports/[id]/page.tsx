@@ -40,7 +40,7 @@ export default async function EditionPage({ params }: { params: Promise<{ id: st
     .maybeSingle();
   if (!data) notFound();
 
-  // Marked as sent in the Ops tracker: there is no edition to show, only the record that it went out
+  // Marked as sent outside the app: there is no edition to show, only the record that it went out
   if (data.origin !== "app") {
     const proj = data.projects as unknown as { title: string } | null;
     const donor = data.donors as unknown as { name: string } | null;
@@ -52,13 +52,13 @@ export default async function EditionPage({ params }: { params: Promise<{ id: st
           </Link>
         </Button>
         <div className="space-y-2 rounded-xl border border-dashed bg-card p-6">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ops tracker record</p>
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Report record</p>
           <h1 className="text-xl font-semibold">
             {data.period_label.replace(/\s*report$/i, "")} report{donor ? ` for ${donor.name}` : ""}
           </h1>
           <p className="text-sm">{proj?.title}</p>
           <p className="text-sm text-muted-foreground">
-            Marked as sent in the Ops tracker (recorded {formatDateTime(data.issued_at)}). The report file itself isn&apos;t stored in Nirmaan CSR.
+            Marked as sent on {formatDateTime(data.issued_at)}. The report file itself isn&apos;t stored in Nirmaan CSR.
           </p>
         </div>
       </div>

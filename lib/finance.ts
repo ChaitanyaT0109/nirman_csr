@@ -101,7 +101,7 @@ export function commitmentState(endsOn: string | null, committed: number, receiv
   if (committed > 0 && received >= committed) return { label: "Fully received", tone: "done" };
   if (!endsOn) return { label: committed ? "No end date" : "No commitment recorded", tone: "none" };
   const d = daysUntil(endsOn);
-  if (d === null) return { label: "—", tone: "none" };
+  if (d === null) return { label: "-", tone: "none" };
   if (d < 0) return { label: `Expired ${-d} day${d === -1 ? "" : "s"} ago`, tone: "expired" };
   if (d === 0) return { label: "Ends today", tone: "soon" };
   if (d <= 30) return { label: `Ends in ${d} day${d === 1 ? "" : "s"}`, tone: "soon" };

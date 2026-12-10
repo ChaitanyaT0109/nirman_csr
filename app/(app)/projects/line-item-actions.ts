@@ -42,7 +42,7 @@ export async function saveLineItem(formData: FormData): Promise<ActionResult> {
   const outside = (d: string | null) =>
     d && ((project.start_date && d < project.start_date) || (project.end_date && d > project.end_date));
   if (outside(v.startDate || null) || outside(v.dueDate)) {
-    const err = `Must fall within the project period (${formatDate(project.start_date)} – ${formatDate(project.end_date)}). Change the project dates first if the MoU changed.`;
+    const err = `Must fall within the project period (${formatDate(project.start_date)} to ${formatDate(project.end_date)}). Change the project dates first if the MoU changed.`;
     return {
       ok: false,
       message: "A date is outside the project period.",

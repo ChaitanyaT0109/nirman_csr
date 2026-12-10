@@ -1,4 +1,4 @@
-// Line-item status — mirrors the SQL view public.milestone_status (migration 008). Keep both in sync.
+// Line-item status: mirrors the SQL view public.milestone_status (migration 008). Keep both in sync.
 //
 // Numbers (e.g. 120 students trained):
 //   progress = approved_actual / target, expected = days_elapsed / total_days (capped 0..1)
@@ -36,12 +36,12 @@ export function statusMeta(status: string) {
   return STATUS_META[(status in STATUS_META ? status : "no_data") as MilestoneStatus];
 }
 
-/** Project RAG as Nirmaan's Ops tracker uses it (Red / Amber / Green), shown in plain words. */
+/** Project RAG as Nirmaan uses it (Red / Amber / Green), shown in plain words. */
 export type Rag = "red" | "amber" | "green";
 export const RAG_STATUS: Record<Rag, MilestoneStatus> = { red: "delayed", amber: "at_risk", green: "on_track" };
 export const RAG_LABEL: Record<Rag, string> = { red: "Delayed", amber: "At risk", green: "On track" };
 
-/** One status per project for lists and filters: archived → Completed, else the RAG set by Partnerships. */
+/** One status per project for lists and filters: archived shows as Completed, else the RAG set by Partnerships. */
 export function projectHealth(p: { status?: string | null; rag?: string | null; is_reference?: boolean | null }): MilestoneStatus {
   if (p.is_reference) return "reference";
   if (p.status === "completed" || p.status === "cancelled") return "complete";
