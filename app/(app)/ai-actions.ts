@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/session";
 import { AI_INPUT_MAX, aiEnabled, aiJson, numbersIn, PERSONAL_NUMBER } from "@/lib/ai";
 import { buildEditionPayload } from "@/lib/edition";
+import { formatDate, formatNumber } from "@/lib/format";
 import { normaliseMilestone } from "@/lib/status";
 import { LIVE_STATUSES, portfolioHref, type PortfolioParams } from "@/lib/portfolio";
 import { isVertical, VERTICALS } from "@/lib/verticals";
@@ -15,7 +16,8 @@ type Result<T> = { ok: true; data: T } | { ok: false; message: string };
 
 /**
  * Partnerships: drafts the edition's message to the donor from APPROVED, agreed line items only.
- * Any number in the draft that isn't in those facts is listed back so a person checks it.
+ * Numbers that aren't in those facts, and "X of Y" figures that don't match an approved total,
+ * are listed back so a person checks them before issuing.
  */
 export async function draftEditionIntro(projectId: string, donorId: string, period: string): Promise<Result<{ text: string; unchecked: string[] }>> {
   if (!aiEnabled()) return { ok: false, message: "AI isn't set up on this server." };
@@ -26,20 +28,23 @@ export async function draftEditionIntro(projectId: string, donorId: string, peri
   const payload = await buildEditionPayload(supabase, projectId, donorId, period.slice(0, 60), null, ctx.fullName);
   if (!payload) return { ok: false, message: "That donor doesn't fund this project." };
 
-  // Facts only: project, line items with approved figures/statuses, recent approved notes. No people.
+  // Facts only: project, line items with approved totals and statuses, recent approved updates. No people.
+  // Totals come first and are labelled as the current position; updates are dated increments already
+  // counted in those totals (otherwise a model may quote an old increment as the total).
   const facts = [
     `Project: ${payload.project.title} (${payload.project.program}${payload.project.location ? `, ${payload.project.location}` : ""})`,
     `Reporting period: ${payload.period_label}`,
-    "Line items:",
+    "Line items, current approved position (use these totals):",
     ...payload.milestones.map((m) => {
       const figure =
         m.approved_actual != null
-          ? `${m.approved_actual}${m.target_value != null ? ` of ${m.target_value}` : ""} ${m.unit}`
+          ? `${formatNumber(m.approved_actual)}${m.target_value != null ? ` of ${formatNumber(m.target_value)}` : ""} ${m.unit} achieved so far`
           : (m.approved_text ?? "no approved figure yet");
-      return `- ${m.title}: ${m.status.replace("_", " ")}; ${figure}`;
+      const due = m.due_date ? `, due ${formatDate(m.due_date)}` : "";
+      return `- ${m.title}: ${m.status.replace("_", " ")}; ${figure}${due}`;
     }),
-    "Recent approved notes:",
-    ...payload.highlights.slice(0, 8).map((h) => `- ${h.milestone_title}: ${h.value_label}${h.note ? `. ${h.note}` : ""}`),
+    "Recent approved updates, newest first (each is an increment ALREADY INCLUDED in the totals above):",
+    ...payload.highlights.slice(0, 8).map((h) => `- ${formatDate(h.date)}, ${h.milestone_title}: +${h.value_label}${h.note ? `. Note: ${h.note}` : ""}`),
   ]
     .join("\n")
     .replace(new RegExp(PERSONAL_NUMBER.source, "g"), "[removed]")
@@ -49,7 +54,10 @@ export async function draftEditionIntro(projectId: string, donorId: string, peri
     userId: ctx.userId,
     system:
       "You write short, warm, factual progress messages from an Indian NGO (Nirmaan) to a CSR donor. " +
-      "Use only the facts given. Never invent numbers, names, dates or outcomes. Mention what is on track and, honestly, what is delayed. " +
+      "Use only the facts given. Never invent numbers, names, dates or outcomes. " +
+      "For progress, always quote the line-item totals as 'X of Y' exactly as given; recent updates are increments already counted in those totals, never the total. " +
+      "Write every number as digits. Mention what is on track and, honestly, what is delayed or at risk. " +
+      "Mention a date only where it matters (for example a missed due date), never list every update's date. " +
       "3 to 5 sentences, plain English, no headings, no bullet points, no greeting line and no sign-off. " +
       'Return {"text": "..."}.',
     user: facts,
@@ -57,8 +65,21 @@ export async function draftEditionIntro(projectId: string, donorId: string, peri
   });
   if (!r.ok) return r;
 
+  // Check 1: numbers that appear nowhere in the facts.
   const known = new Set(numbersIn(facts));
   const unchecked = Array.from(new Set(numbersIn(r.data.text).filter((n) => !known.has(n))));
+  // Check 2: "X of Y" where Y is a line item's target but X isn't its approved total.
+  const norm = (v: unknown) => String(v).replace(/,/g, "").replace(/\.0+$/, "");
+  const totals = payload.milestones
+    .filter((m) => m.approved_actual != null && m.target_value != null)
+    .map((m) => ({ actual: norm(m.approved_actual), target: norm(m.target_value) }));
+  for (const match of r.data.text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s+(?:of|out of)\s+(?:the\s+|its\s+)?(?:planned\s+|targeted\s+|target(?:ed)?\s+)?(\d[\d,]*(?:\.\d+)?)/gi)) {
+    const [x, y] = [norm(match[1]), norm(match[2])];
+    const items = totals.filter((t) => t.target === y);
+    if (items.length && !items.some((t) => t.actual === x)) {
+      unchecked.push(`${match[1]} of ${match[2]} (approved: ${items.map((t) => t.actual).join(" or ")} of ${match[2]})`);
+    }
+  }
   return { ok: true, data: { text: r.data.text, unchecked } };
 }
 
@@ -97,7 +118,7 @@ export async function suggestQuickUpdate(projectId: string, text: string): Promi
       "You help a field manager turn a short note into a progress update for ONE line item. " +
       "Pick the single best matching line item key from the list. status is one of on_track, at_risk, delayed, completed, or null if unclear. " +
       "value is a number ONLY if the note states new countable progress for a number line item (otherwise null). " +
-      "note is one clear sentence in plain English based only on the field note; drop any personal names. " +
+      "note is one or two short sentences in plain English that keep every fact from the field note and add nothing; drop any personal names. " +
       'Return {"item": "L1", "status": "on_track" | "at_risk" | "delayed" | "completed" | null, "value": number | null, "note": "..."}.',
     user: [
       "Line items:",

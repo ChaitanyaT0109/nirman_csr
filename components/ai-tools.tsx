@@ -105,7 +105,7 @@ export function UncheckedNumbers({ numbers }: { numbers: string[] }) {
   return (
     <p role="alert" className="flex items-start gap-1.5 text-xs text-status-at-risk">
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      Check these numbers before issuing; they aren&apos;t in the approved figures: {numbers.join(", ")}
+      Check before issuing. These don&apos;t match the approved figures: {numbers.join("; ")}
     </p>
   );
 }
