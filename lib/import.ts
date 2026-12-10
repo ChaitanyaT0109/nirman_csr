@@ -7,6 +7,8 @@
  * runs them AGAIN on the raw rows before writing anything.
  */
 
+import { hasPersonalData } from "@/lib/personal-data";
+
 export type ImportMode = "active" | "reference";
 
 export interface ImportSource {
@@ -90,7 +92,6 @@ const KNOWN_IGNORED = new Set(["id", "project_id", "implementer", "as_of", "sour
 // Never imported: we track counts, not people (DPDP; no Aadhaar even masked)
 const PERSONAL_DATA =
   /aadhaar|aadhar|^uid$|^pan(_no|_number)?$|phone|mobile|email|^dob$|date_of_birth|beneficiary_name|student_name|candidate_name|address|caste|religion/;
-const ID_NUMBER_IN_TEXT = /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b|\b[6-9]\d{9}\b/;
 
 function pick(rec: Record<string, string>, field: string): string {
   for (const key of ALIASES[field]) {
@@ -233,7 +234,7 @@ export function mapRecords(headers: string[], records: Record<string, string>[],
     if (mode === "reference" && !source) warn("No source given: this published figure can't be followed to its document.");
 
     let notes = pick(rec, "notes") || null;
-    if (notes && ID_NUMBER_IN_TEXT.test(notes)) err("Notes contain what looks like an ID or phone number. Remove personal data before importing.");
+    if (notes && hasPersonalData(notes)) err("Notes contain what looks like a phone number, ID number or email address. Remove personal data before importing.");
     if (notes && notes.length > 2000) {
       warn("Notes cut to 2,000 characters.");
       notes = notes.slice(0, 2000);

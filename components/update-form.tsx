@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { STATUS_ICONS } from "@/components/status-badge";
 import { QuickUpdateAssist } from "@/components/ai-tools";
 import { createClient } from "@/lib/supabase/client";
+import { hasPersonalData } from "@/lib/personal-data";
 import { statusMeta, type MilestoneStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,11 @@ const schema = z
       .trim()
       .refine((v) => v === "" || (!Number.isNaN(Number(v)) && Number(v) >= 0), "Enter a number (0 or more)")
       .refine((v) => v === "" || Number(v) <= 10_000_000, "That looks too large"),
-    note: z.string().trim().max(2000, "Keep the note under 2,000 characters"),
+    note: z
+      .string()
+      .trim()
+      .max(2000, "Keep the note under 2,000 characters")
+      .refine((v) => !hasPersonalData(v), "Remove phone numbers, ID numbers and email addresses from the note"),
   })
   .refine((d) => d.status || d.value || d.note, { message: "Pick a status, enter a figure or write a note", path: ["status"] });
 

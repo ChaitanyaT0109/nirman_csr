@@ -2,7 +2,8 @@
 
 import { z } from "zod";
 import { getSession } from "@/lib/session";
-import { AI_INPUT_MAX, aiEnabled, aiJson, numbersIn, PERSONAL_NUMBER } from "@/lib/ai";
+import { AI_INPUT_MAX, aiEnabled, aiJson, numbersIn } from "@/lib/ai";
+import { hasPersonalData, PERSONAL_DATA_MESSAGE, redactPersonalData } from "@/lib/personal-data";
 import { buildEditionPayload } from "@/lib/edition";
 import { formatDate, formatNumber } from "@/lib/format";
 import { normaliseMilestone } from "@/lib/status";
@@ -45,10 +46,8 @@ export async function draftEditionIntro(projectId: string, donorId: string, peri
     }),
     "Recent approved updates, newest first (each is an increment ALREADY INCLUDED in the totals above):",
     ...payload.highlights.slice(0, 8).map((h) => `- ${formatDate(h.date)}, ${h.milestone_title}: +${h.value_label}${h.note ? `. Note: ${h.note}` : ""}`),
-  ]
-    .join("\n")
-    .replace(new RegExp(PERSONAL_NUMBER.source, "g"), "[removed]")
-    .slice(0, 6000);
+  ].join("\n");
+  const factsText = redactPersonalData(facts).slice(0, 6000);
 
   const r = await aiJson({
     userId: ctx.userId,
@@ -61,13 +60,13 @@ export async function draftEditionIntro(projectId: string, donorId: string, peri
       "3 to 5 sentences, plain English, no headings, no bullet points, no greeting line and no sign-off. " +
       "Use plain punctuation: commas and full stops, never long dashes or arrows. " +
       'Return {"text": "..."}.',
-    user: facts,
+    user: factsText,
     schema: z.object({ text: z.string().trim().min(20).max(1500) }),
   });
   if (!r.ok) return r;
 
   // Check 1: numbers that appear nowhere in the facts.
-  const known = new Set(numbersIn(facts));
+  const known = new Set(numbersIn(factsText));
   const unchecked = Array.from(new Set(numbersIn(r.data.text).filter((n) => !known.has(n))));
   // Check 2: "X of Y" where Y is a line item's target but X isn't its approved total.
   const norm = (v: unknown) => String(v).replace(/,/g, "").replace(/\.0+$/, "");
@@ -103,7 +102,7 @@ export async function suggestQuickUpdate(projectId: string, text: string): Promi
   const said = text.trim();
   if (said.length < 5) return { ok: false, message: "Write a few words about what happened." };
   if (said.length > AI_INPUT_MAX) return { ok: false, message: `Keep it under ${AI_INPUT_MAX} characters.` };
-  if (PERSONAL_NUMBER.test(said)) return { ok: false, message: "Remove phone numbers, ID numbers and email addresses first." };
+  if (hasPersonalData(said)) return { ok: false, message: PERSONAL_DATA_MESSAGE };
 
   const { supabase, ctx } = await getSession();
   if (!ctx.isAdmin && ctx.roles[projectId] !== "operations") return { ok: false, message: "Only the Ops team on this project can log updates." };
@@ -139,7 +138,7 @@ export async function suggestQuickUpdate(projectId: string, text: string): Promi
 
   const pick = keyed.find((k) => k.key === r.data.item.trim().toUpperCase());
   if (!pick) return { ok: false, message: "The AI couldn't match a line item. Pick it yourself below." };
-  const note = PERSONAL_NUMBER.test(r.data.note) ? said : r.data.note || said;
+  const note = hasPersonalData(r.data.note) ? said : r.data.note || said;
   return {
     ok: true,
     data: {

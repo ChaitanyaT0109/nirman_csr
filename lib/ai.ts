@@ -33,9 +33,6 @@ function takeQuota(userId: string) {
   return true;
 }
 
-/** Looks like an Aadhaar-style ID or an Indian mobile number: such text never goes to the AI or back into the app. */
-export const PERSONAL_NUMBER = /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b|\b[6-9]\d{9}\b|[\w.+-]+@[\w-]+\.[\w.]+/;
-
 export type AiResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
 /**
